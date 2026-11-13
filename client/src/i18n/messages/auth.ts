@@ -1,0 +1,51 @@
+import { defineMessages } from '../define'
+
+export const auth = defineMessages({
+  fr: {
+    'auth.signIn.title': 'Se connecter',
+    'auth.signUp.title': 'Créer un compte',
+    'auth.why':
+      "Un compte sert seulement à vos rappels, rendez-vous et commandes. La recherche de soins reste ouverte à tous.",
+    'auth.email': 'Courriel',
+    'auth.password': 'Mot de passe',
+    'auth.passwordHint': 'Au moins 8 caractères',
+    'auth.signIn.submit': 'Se connecter',
+    'auth.signUp.submit': 'Créer mon compte',
+    'auth.submitting': 'Un instant…',
+    'auth.toSignUp': 'Pas encore de compte ? Créer un compte',
+    'auth.toSignIn': 'Déjà un compte ? Se connecter',
+    'auth.signUp.checkEmail': 'Compte créé ! Consultez vos courriels pour confirmer votre adresse.',
+    'auth.error.missing': 'Entrez votre courriel et votre mot de passe.',
+    'auth.error.weak_password': 'Mot de passe trop faible : utilisez au moins 8 caractères.',
+    'auth.error.invalid_credentials': 'Courriel ou mot de passe incorrect.',
+    'auth.error.email_not_confirmed': "Confirmez d'abord votre adresse courriel (voir le lien reçu).",
+    'auth.error.user_already_exists': 'Un compte existe déjà avec ce courriel.',
+    'auth.error.rate_limited': 'Trop de tentatives. Réessayez dans quelques minutes.',
+    'auth.error.confirmation_failed':
+      'Ce lien de confirmation est invalide ou expiré. Connectez-vous, ou recréez un compte pour recevoir un nouveau lien.',
+    'auth.error.generic': 'Impossible de vous connecter pour le moment. Réessayez.',
+  },
+  en: {
+    'auth.signIn.title': 'Sign in',
+    'auth.signUp.title': 'Create an account',
+    'auth.why': 'You only need an account for reminders, bookings and orders. Finding care stays open to everyone.',
+    'auth.email': 'Email',
+    'auth.password': 'Password',
+    'auth.passwordHint': 'At least 8 characters',
+    'auth.signIn.submit': 'Sign in',
+    'auth.signUp.submit': 'Create my account',
+    'auth.submitting': 'Just a moment…',
+    'auth.toSignUp': 'No account yet? Create one',
+    'auth.toSignIn': 'Already have an account? Sign in',
+    'auth.signUp.checkEmail': 'Account created! Check your email to confirm your address.',
+    'auth.error.missing': 'Enter your email and password.',
+    'auth.error.weak_password': 'Password too weak: use at least 8 characters.',
+    'auth.error.invalid_credentials': 'Incorrect email or password.',
+    'auth.error.email_not_confirmed': 'Please confirm your email address first (see the link we sent).',
+    'auth.error.user_already_exists': 'An account already exists with this email.',
+    'auth.error.rate_limited': 'Too many attempts. Try again in a few minutes.',
+    'auth.error.confirmation_failed':
+      'That confirmation link is invalid or has expired. Sign in, or sign up again to get a new link.',
+    'auth.error.generic': "We couldn't sign you in right now. Please try again.",
+  },
+})

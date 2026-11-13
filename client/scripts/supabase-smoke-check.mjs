@@ -115,11 +115,11 @@ async function main() {
   await loadEnvFile(path.join(projectRoot, '.env.local'))
 
   const { mode, email: cliEmail, password: cliPassword } = parseArgs(process.argv)
-  const supabaseUrl = process.env.VITE_SUPABASE_URL
-  const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
+  const supabaseAnonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY
 
-  assert(supabaseUrl, 'VITE_SUPABASE_URL is required')
-  assert(supabaseAnonKey, 'VITE_SUPABASE_ANON_KEY is required')
+  assert(supabaseUrl, 'SUPABASE_URL is required')
+  assert(supabaseAnonKey, 'SUPABASE_ANON_KEY is required')
 
   const smokeEmail = cliEmail || process.env.SMOKE_EMAIL || buildUniqueEmail('health-y-smoke')
   const smokePassword = cliPassword || process.env.SMOKE_PASSWORD || 'SmokeCheck123!'

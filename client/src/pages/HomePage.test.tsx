@@ -1,35 +1,36 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import { RouterContextProvider, createRoutesStub } from 'react-router'
-import { userContext } from '@/features/auth/auth.server'
-import HomePage, { loader } from './HomePage'
+import { createRoutesStub } from 'react-router'
+import { I18nProvider } from '@/i18n/I18nProvider'
+import { AuthProvider } from '@/features/auth/AuthProvider'
+import type { Locale } from '@/i18n/config'
+import HomePage from './HomePage'
+
+function renderHome(locale: Locale, signedIn = false) {
+  const Stub = createRoutesStub([{ path: '/', Component: HomePage }])
+  render(
+    <I18nProvider locale={locale}>
+      <AuthProvider user={signedIn ? { id: 'user-1', email: 'pat@example.com' } : null}>
+        <Stub initialEntries={['/']} />
+      </AuthProvider>
+    </I18nProvider>,
+  )
+}
 
 describe('HomePage', () => {
-  it('renders the welcome message', async () => {
-    const Stub = createRoutesStub([{ path: '/', Component: HomePage }])
-    render(<Stub initialEntries={['/']} />)
-
-    expect(await screen.findByRole('heading', { name: /welcome to your medication companion/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /get started/i })).toHaveAttribute('href', '/auth')
+  it('is in French by default and open to visitors', async () => {
+    renderHome('fr')
+    expect(await screen.findByRole('heading', { level: 1, name: /trouvez le bon soin/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Créer un compte' })).toHaveAttribute('href', '/auth?mode=signup')
   })
 
-  it('sends signed-in users to their dashboard', () => {
-    const url = new URL('http://localhost/')
-    const context = new RouterContextProvider()
-    context.set(userContext, { id: 'user-1', email: 'pat@example.com' })
-
-    let thrown: unknown
-    try {
-      loader({ request: new Request(url), url, pattern: '/', params: {}, context })
-    } catch (error) {
-      thrown = error
-    }
-
-    expect((thrown as Response).headers.get('Location')).toBe('/dashboard')
+  it('renders in English', async () => {
+    renderHome('en')
+    expect(await screen.findByRole('heading', { level: 1, name: /find the right care/i })).toBeInTheDocument()
   })
 
-  it('lets visitors stay on the home page', () => {
-    const url = new URL('http://localhost/')
-    expect(loader({ request: new Request(url), url, pattern: '/', params: {}, context: new RouterContextProvider() })).toBeNull()
+  it('sends signed-in users to their health space instead of sign-up', async () => {
+    renderHome('en', true)
+    expect(await screen.findByRole('link', { name: 'Go to my health' })).toHaveAttribute('href', '/me')
   })
 })

@@ -50,16 +50,16 @@ describe('AuthPage action', () => {
     auth.signInWithPassword.mockResolvedValue({ data: {}, error: null })
     const { thrown } = await submit({ mode: 'signin', email: 'pat@example.com', password: 'pw', redirectTo: 'https://evil.example' })
 
-    expect(redirectLocation(thrown)).toBe('/dashboard')
+    expect(redirectLocation(thrown)).toBe('/me')
   })
 
   it('returns the Supabase error when sign-in fails', async () => {
-    auth.signInWithPassword.mockResolvedValue({ data: {}, error: { message: 'Invalid login credentials' } })
+    auth.signInWithPassword.mockResolvedValue({ data: {}, error: { code: 'invalid_credentials', status: 400 } })
     const { result } = await submit({ mode: 'signin', email: 'pat@example.com', password: 'wrong' })
 
     const response = result as UNSAFE_DataWithResponseInit<{ error: string }>
     expect(response.init?.status).toBe(400)
-    expect(response.data).toEqual({ error: 'Invalid login credentials' })
+    expect(response.data).toEqual({ error: 'invalid_credentials' })
   })
 
   it('rejects an empty form without calling Supabase', async () => {
@@ -71,20 +71,27 @@ describe('AuthPage action', () => {
 
   it('signs up and asks the user to confirm their email, linking back to /auth/confirm', async () => {
     auth.signUp.mockResolvedValue({ data: { session: null }, error: null })
-    const { result } = await submit({ mode: 'signup', email: 'new@example.com', password: 'pw', redirectTo: '/dashboard' })
+    const { result } = await submit({ mode: 'signup', email: 'new@example.com', password: 'long-enough-pw', redirectTo: '/me' })
 
-    expect(result).toEqual({ notice: expect.stringContaining('Check your email') })
+    expect(result).toEqual({ notice: 'checkEmail' })
     expect(auth.signUp).toHaveBeenCalledWith({
       email: 'new@example.com',
-      password: 'pw',
-      options: { emailRedirectTo: 'http://localhost/auth/confirm?next=%2Fdashboard' },
+      password: 'long-enough-pw',
+      options: { emailRedirectTo: 'http://localhost/auth/confirm?next=%2Fme' },
     })
   })
 
   it('goes straight in when Supabase does not require email confirmation', async () => {
     auth.signUp.mockResolvedValue({ data: { session: { access_token: 'token' } }, error: null })
-    const { thrown } = await submit({ mode: 'signup', email: 'new@example.com', password: 'pw' })
+    const { thrown } = await submit({ mode: 'signup', email: 'new@example.com', password: 'long-enough-pw' })
 
-    expect(redirectLocation(thrown)).toBe('/dashboard')
+    expect(redirectLocation(thrown)).toBe('/me')
+  })
+
+  it('refuses short passwords at sign-up before calling Supabase', async () => {
+    const { result } = await submit({ mode: 'signup', email: 'new@example.com', password: 'short' })
+
+    expect((result as UNSAFE_DataWithResponseInit<{ error: string }>).data).toEqual({ error: 'weak_password' })
+    expect(auth.signUp).not.toHaveBeenCalled()
   })
 })
