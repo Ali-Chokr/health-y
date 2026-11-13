@@ -8,6 +8,7 @@ const TABS: { to: string; label: MessageKey; end?: boolean }[] = [
   { to: '/me', label: 'me.tabs.overview', end: true },
   { to: '/me/prescriptions', label: 'me.tabs.prescriptions' },
   { to: '/me/appointments', label: 'me.tabs.appointments' },
+  { to: '/me/orders', label: 'me.tabs.orders' },
   { to: '/me/saved', label: 'me.tabs.saved' },
   { to: '/me/notifications', label: 'me.tabs.notifications' },
   { to: '/me/privacy', label: 'me.tabs.privacy' },

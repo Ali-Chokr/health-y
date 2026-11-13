@@ -24,6 +24,7 @@ export default [
         route('prescriptions', 'pages/me/PrescriptionsPage.tsx'),
         route('prescriptions/:id', 'pages/me/PrescriptionEditPage.tsx'),
         route('appointments', 'pages/me/AppointmentsPage.tsx'),
+        route('orders', 'pages/me/OrdersPage.tsx'),
         route('saved', 'pages/me/SavedPage.tsx'),
         route('notifications', 'pages/me/NotificationsPage.tsx'),
         route('privacy', 'pages/me/PrivacyPage.tsx'),
@@ -34,6 +35,8 @@ export default [
         index('pages/portal/PortalOverviewPage.tsx'),
         route('bookings', 'pages/portal/PortalBookingsPage.tsx'),
         route('slots', 'pages/portal/PortalSlotsPage.tsx'),
+        route('requests', 'pages/portal/PortalRequestsPage.tsx'),
+        route('orders', 'pages/portal/PortalOrdersPage.tsx'),
         route('listing', 'pages/portal/PortalListingPage.tsx'),
       ]),
 

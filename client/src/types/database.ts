@@ -35,6 +35,11 @@ export type Prescription = {
   supply_end_date: string | null
   notes: string | null
   is_active: boolean
+  /** 'partner_confirmed' once a partner clinic confirmed it (only then renewable/orderable). */
+  source: 'self_entered' | 'partner_confirmed'
+  prescriber_provider_id: string | null
+  quantity: string | null
+  confirmed_at: string | null
   created_at: string
   updated_at: string
 }

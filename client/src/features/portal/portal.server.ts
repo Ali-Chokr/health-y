@@ -139,6 +139,78 @@ export async function updateService(
   if (error) throw error
 }
 
+export type PortalRequest = {
+  kind: 'confirmation' | 'renewal'
+  id: string
+  status: string
+  origin: string | null
+  created_at: string
+  patient_email: string | null
+  patient_name: string | null
+  medication_name: string
+  dosage: string
+  unit: string
+  dose_times: string[]
+  supply_end_date: string | null
+  note: string | null
+}
+
+export async function listPortalRequests(supabase: SupabaseClient, providerId: string): Promise<PortalRequest[]> {
+  const { data: rows, error } = await supabase.rpc('portal_list_requests', { p_provider_id: providerId })
+  if (error) throw error
+  return (rows ?? []) as PortalRequest[]
+}
+
+export async function respondConfirmation(
+  supabase: SupabaseClient,
+  input: { id: string; confirm: boolean; note?: string; quantity?: string; supplyEndDate?: string },
+) {
+  const { error } = await supabase.rpc('portal_respond_confirmation', {
+    p_confirmation_id: input.id,
+    p_confirm: input.confirm,
+    p_note: input.note || null,
+    p_quantity: input.quantity || null,
+    p_supply_end_date: input.supplyEndDate || null,
+  })
+  if (error) throw error
+}
+
+export async function respondRenewal(supabase: SupabaseClient, input: { id: string; action: string; note?: string; newSupplyEndDate?: string }) {
+  const { error } = await supabase.rpc('portal_respond_renewal', {
+    p_renewal_id: input.id,
+    p_action: input.action,
+    p_note: input.note || null,
+    p_new_supply_end_date: input.newSupplyEndDate || null,
+  })
+  if (error) throw error
+}
+
+export type PortalOrder = {
+  id: string
+  status: string
+  fulfilment: 'pickup' | 'delivery'
+  delivery_address: string | null
+  note: string | null
+  created_at: string
+  patient_email: string | null
+  patient_name: string | null
+  medication_name: string
+  dosage: string
+  unit: string
+  quantity: string | null
+}
+
+export async function listPortalOrders(supabase: SupabaseClient, pharmacyId: string): Promise<PortalOrder[]> {
+  const { data: rows, error } = await supabase.rpc('portal_list_orders', { p_pharmacy_id: pharmacyId })
+  if (error) throw error
+  return (rows ?? []) as PortalOrder[]
+}
+
+export async function updateOrder(supabase: SupabaseClient, orderId: string, action: string, note?: string) {
+  const { error } = await supabase.rpc('portal_update_order', { p_order_id: orderId, p_action: action, p_note: note || null })
+  if (error) throw error
+}
+
 export async function setHours(supabase: SupabaseClient, providerId: string, hours: OpeningHours[]) {
   const { error } = await supabase.rpc('portal_set_hours', { p_provider_id: providerId, p_hours: hours })
   if (error) throw error

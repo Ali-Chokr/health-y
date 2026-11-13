@@ -27,6 +27,8 @@ export default function PortalLayout({ loaderData }: Route.ComponentProps) {
     { to: base, label: 'portal.tabs.overview', end: true },
     { to: `${base}/bookings`, label: 'portal.tabs.bookings' },
     { to: `${base}/slots`, label: 'portal.tabs.slots' },
+    { to: `${base}/requests`, label: 'portal.tabs.requests' },
+    ...(provider.type === 'pharmacy' ? [{ to: `${base}/orders`, label: 'portal.tabs.orders' as MessageKey }] : []),
     { to: `${base}/listing`, label: 'portal.tabs.listing' },
   ]
 

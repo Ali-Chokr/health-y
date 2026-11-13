@@ -30,6 +30,9 @@ const KNOWN_KINDS = new Set([
   'order_cancelled',
   'claim_approved',
   'portal_booking_requested',
+  'portal_confirmation_requested',
+  'portal_renewal_requested',
+  'portal_order_placed',
   'claim_rejected',
 ])
 
@@ -45,8 +48,14 @@ export function describeNotification(n: AppNotification, i18n: Translator): { te
   }
   const key = (KNOWN_KINDS.has(n.kind) ? `notif.${n.kind}` : 'notif.unknown') as MessageKey
 
-  const href = n.kind === 'portal_booking_requested' && str('provider_id')
-    ? `/portal/${str('provider_id')}/bookings`
+  const portalTab: Record<string, string> = {
+    portal_booking_requested: 'bookings',
+    portal_confirmation_requested: 'requests',
+    portal_renewal_requested: 'requests',
+    portal_order_placed: 'orders',
+  }
+  const href = portalTab[n.kind] && str('provider_id')
+    ? `/portal/${str('provider_id')}/${portalTab[n.kind]}`
     : n.kind.startsWith('appointment_')
     ? '/me/appointments'
     : n.kind.startsWith('order_') || n.kind.startsWith('renewal_') || n.kind.startsWith('confirmation_')

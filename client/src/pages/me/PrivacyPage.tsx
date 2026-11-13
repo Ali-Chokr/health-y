@@ -2,6 +2,7 @@ import { Form, data, redirect } from 'react-router'
 import type { Route } from './+types/PrivacyPage'
 import { requireUser, supabaseContext } from '@/features/auth/auth.server'
 import { listMyAuditEntries } from '@/features/me/me.server'
+import { listMyConsents, revokeConsents, type Consent } from '@/features/orders/orders.server'
 import { localeContext } from '@/i18n/locale.server'
 import { useI18n } from '@/i18n/context'
 import { pageMeta } from '@/i18n/meta'
@@ -15,14 +16,21 @@ import { Field, Input } from '@/components/ui/Field'
 export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, 'me.privacy.title')
 
 export async function loader({ url, context }: Route.LoaderArgs) {
-  requireUser({ url, context })
-  return { activity: await listMyAuditEntries(context.get(supabaseContext)) }
+  const user = requireUser({ url, context })
+  const supabase = context.get(supabaseContext)
+  const [activity, consents] = await Promise.all([listMyAuditEntries(supabase), listMyConsents(supabase, user.id)])
+  return { activity, consents }
 }
 
 export async function action({ request, url, context }: Route.ActionArgs) {
   const user = requireUser({ url, context })
   const form = await request.formData()
   const { t } = createTranslator(context.get(localeContext))
+
+  if (form.get('intent') === 'revoke') {
+    await revokeConsents(context.get(supabaseContext), String(form.get('provider_id') ?? ''))
+    return { error: null, revoked: true }
+  }
 
   if (String(form.get('confirm') ?? '').trim().toUpperCase() !== t('me.privacy.delete.word')) {
     return data({ error: 'mismatch' as const }, { status: 400 })
@@ -38,6 +46,17 @@ export async function action({ request, url, context }: Route.ActionArgs) {
 
 const AUDIT_LABELS: Record<string, MessageKey> = {
   'prescription.confirmed': 'audit.prescription.confirmed',
+}
+
+function groupByProvider(consents: Consent[]) {
+  const groups = new Map<string, { provider: { id: string; name: string }; items: Consent[] }>()
+  for (const consent of consents) {
+    if (!consent.provider) continue
+    const group = groups.get(consent.provider_id) ?? { provider: consent.provider, items: [] }
+    group.items.push(consent)
+    groups.set(consent.provider_id, group)
+  }
+  return [...groups.values()]
 }
 
 export default function PrivacyPage({ loaderData, actionData }: Route.ComponentProps) {
@@ -56,6 +75,37 @@ export default function PrivacyPage({ loaderData, actionData }: Route.ComponentP
         <ButtonLink to="/me/privacy/export" reloadDocument variant="outline">
           {t('me.privacy.export.cta')}
         </ButtonLink>
+      </Card>
+
+      <Card className="space-y-3">
+        <SectionTitle>{t('consents.title')}</SectionTitle>
+        <p className="text-sm text-ink-2">{t('consents.body')}</p>
+        {actionData && 'revoked' in actionData && actionData.revoked && <Alert tone="success">{t('consents.revoked')}</Alert>}
+        {loaderData.consents.length === 0 ? (
+          <p className="text-sm text-ink-3">{t('consents.empty')}</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {groupByProvider(loaderData.consents).map(({ provider, items }) => (
+              <li key={provider.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div>
+                  <p className="font-medium">{provider.name}</p>
+                  {items.map((c) => (
+                    <p key={c.scope} className="text-xs text-ink-2">
+                      {t(`consents.scope.${c.scope}` as MessageKey)} · {t('consents.since', { date: dateTime(c.granted_at) })}
+                    </p>
+                  ))}
+                </div>
+                <Form method="post">
+                  <input type="hidden" name="intent" value="revoke" />
+                  <input type="hidden" name="provider_id" value={provider.id} />
+                  <Button type="submit" variant="outline" size="sm">
+                    {t('consents.revoke')}
+                  </Button>
+                </Form>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
 
       <Card className="space-y-3">
