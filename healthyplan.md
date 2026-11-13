@@ -1,5 +1,7 @@
 # Health-y — Product & Architecture Plan (v2)
 
+**Status (November 2026):** Phases 0 to 6 are built and tested against fictional Montréal data (§7). Before real people use it, the app needs real data, the legal checks in §4.4 and the go-live checklist in §10. Where the build differs from this plan, §5.5 says how and why.
+
 ## 1. Vision
 
 Health-y helps anyone find the closest, most affordable and most trustworthy health service they need, and understand their health information, **without having to create an account**.
@@ -75,10 +77,10 @@ Helps people turn a description of their situation into the right search, withou
 - The user describes their need in everyday words. The assistant suggests which kind of professional or service fits and opens the Care Finder with those filters.
 - **Emergency first:** before anything else, it checks for emergency warning signs (chest pain, stroke signs, breathing difficulty and so on). If it finds one, it shows **911** and does nothing else. For anything unclear, it points to **Info-Santé 811** (nurse advice line; Info-Social is option 2).
 - **No diagnosis, no medication advice.** It only routes people to the right search. Health Canada can treat software that diagnoses as a medical device, so keeping it a routing tool avoids that (still to be confirmed).
-- **Privacy:** don't send account information to the AI service. Strip anything that identifies the person, and don't keep visitors' requests.
-- **Matching:** pgvector compares the request with stored descriptions of each specialty and service.
-- **Runs in a Supabase Edge Function** so the AI service's API key never reaches the browser.
-- **Rate-limited** for visitors.
+- **Privacy:** don't send account information to the AI service. Strip anything that identifies the person, and don't keep anyone's requests.
+- **Matching:** the AI (Claude) chooses only from the catalogue of kinds of care, and its answer must follow a fixed format. If the AI isn't available, keyword matching takes over.
+- **Runs on the app server**, so the AI service's API key never reaches the browser.
+- **Rate-limited:** 10 requests an hour for visitors, 30 for account holders.
 
 ### Module 4 — My Health (account)
 
@@ -218,20 +220,20 @@ Filters shown to users: **"Covered by RAMQ / public network"**, **"Private — u
 
 ## 5. Architecture
 
-### 5.1 Stack
+### 5.1 Stack (as built)
 
-- **Frontend:** React + TypeScript, React Router in framework mode on Vite (pages rendered on the server, then interactive in the browser), React Query for fetching and caching data, Tailwind + CSS Modules for styling, react-i18next for French/English (French by default).
-- **Hosting region:** Supabase Canada (Central), with patient data kept in Canada (§4.4). The app server (Node) also needs a host with a Canadian region, because it handles sign-in cookies.
-- **Maps:** Leaflet with OpenStreetMap tiles (or a provider with a free plan). Turning typed addresses into coordinates uses an external service, called from an Edge Function, with caching and rate limits.
+- **App:** React 19 + TypeScript, React Router 7 in framework mode on Vite, served by Node. Every page is rendered on the server, then becomes interactive in the browser. All data goes through route loaders and actions on the server; forms work without JavaScript.
+- **Styling:** Tailwind CSS 4, with colour and font tokens in `client/src/styles/globals.css`.
+- **Languages:** French (default) and English, in typed message files (`client/src/i18n/`). A missing translation is a compile error.
+- **Maps:** Leaflet with OpenStreetMap tiles, loaded only in the browser. Locations come from the browser (with permission), a postal code (first three characters) or a borough. Typed street addresses aren't geocoded yet.
 - **Backend:** Supabase.
-  - Postgres with **PostGIS** for distance searches.
-  - **pgvector** for the search assistant.
-  - Auth.
-  - Row Level Security.
-  - Storage for partner verification documents.
-  - Edge Functions.
-  - `pg_cron` for scheduled jobs.
-- **CI/CD:** GitHub Actions: lint, type check, tests and build on every pull request, plus database migration checks.
+  - Postgres with Row Level Security on every table, and server functions for every multi-party step.
+  - Distance search computed from latitude and longitude, with a bounding-box prefilter.
+  - Auth, with the session in httpOnly cookies.
+  - `pg_cron` for the reminder and running-low jobs.
+- **AI:** Claude, through the official Anthropic SDK, called from the app server (§3, Module 3).
+- **Hosting region:** Supabase Canada (Central), with patient data kept in Canada (§4.4). The Node app server also needs a host with a Canadian region, because it handles sign-in cookies and every request.
+- **CI:** GitHub Actions. App: lint, type check, unit tests, build. Database: every migration applied to a real Postgres (PGlite), then tests of the access rules and server functions.
 
 ### 5.2 Frontend routes
 
@@ -240,14 +242,16 @@ Filters shown to users: **"Covered by RAMQ / public network"**, **"Private — u
 | `/` | public | Search-first home page (Care Finder entry + assistant) |
 | `/find` | public | Results list + map with filters (filters stored in the URL so searches can be shared) |
 | `/providers/:id` | public | Provider details, contact, book (if partner) |
-| `/info`, `/info/medications/:slug`, `/info/topics/:slug` | public | Information hub |
+| `/providers/:id/book/:slotId`, `/providers/:id/claim` | account | Book a slot; ask to manage the listing |
+| `/info`, `/info/professionals`, `/info/medications/:slug`, `/info/topics/:slug` | public | Information hub and "which professional do I need?" guide |
+| `/assistant` | public | Search assistant |
 | `/auth` | public | Sign in / sign up (opened only when needed, then returns the user to where they were) |
-| `/me` | patient | My Health dashboard (prescriptions, reminders, adherence) |
-| `/me/appointments`, `/me/orders`, `/me/privacy` | patient | Bookings, renewals/orders, consents & data export |
-| `/portal/*` | partner staff | Clinic / pharmacy portal |
-| `/admin/*` | admin | Data imports, mistake reports, partner verification |
+| `/me` | patient | My Health: today's doses, adherence, reminders |
+| `/me/prescriptions`, `/me/appointments`, `/me/orders`, `/me/saved`, `/me/notifications`, `/me/privacy` | patient | Prescriptions, bookings, renewals and orders, saved places, notifications, consents, export and account deletion |
+| `/portal`, `/portal/:providerId/*` | partner staff | Clinic / pharmacy portal: bookings, slots, requests, orders, listing |
+| `/admin/reports`, `/admin/claims` | admin | Mistake reports and requests to manage a listing |
 
-Protected pages are nested under a guard layout route (`client/src/routes/require-auth.tsx`; a role-checking one comes with the portal). Its server loader redirects visitors before anything renders, instead of each page redirecting itself.
+Account pages are nested under a guard layout route (`client/src/routes/require-auth.tsx`) whose server loader redirects visitors to sign-in before anything renders. The portal checks the user is a member of that provider, and the admin pages answer "not found" to anyone who isn't an admin.
 
 ### 5.3 Roles
 
@@ -257,20 +261,44 @@ Roles are stored in the database (`user_roles`, `provider_members`), never read 
 - `provider_staff`: rows linked to their provider, and only where the patient has given consent.
 - `admin`: data imports, moderation and verification.
 
-### 5.4 Server-side logic (Edge Functions / scheduled jobs)
+### 5.4 Server-side logic (server functions and scheduled jobs)
 
-**Rule:** the browser reads through Row Level Security and edits only simple personal data (its own prescriptions, dose logs, saved clinics). Anything involving another party goes through a server function (Postgres function or Edge Function). Each one, in one transaction: checks permission, checks the step is valid, changes the data, writes the audit log, queues the notification. The foundation is in migration `002` (`private` schema, `audit_log`, `private.log_audit`); the template is in `server/supabase/README.md`.
+**Rule:** the app reads through Row Level Security, as the signed-in user, and changes only simple personal data directly (their own prescriptions, dose logs, saved places). Anything involving another party goes through a server function (a Postgres function called with `rpc`). Each one, in one transaction: checks permission, checks the step is valid, changes the data, writes the audit log, creates the notifications. The foundation is in migration `002` (`private` schema, `audit_log`, `private.log_audit`); the template is in `server/supabase/README.md`.
 
-- `search_providers`: a database function using PostGIS for distance plus the filters, with paged results.
-- `geocode`: turns addresses into coordinates, with caching.
-- `assistant`: emergency check → AI call → pgvector match → filters for the Care Finder.
-- `import_providers`: scheduled import from the launch region's official source; updates existing rows using the source ID and sets `last_verified_at`.
-- `cron_missed_doses`, `cron_running_low`: reminders to patients and, with consent, renewal alerts to clinics.
-- `notify`: one place that sends email, web push and later SMS.
+Built:
+
+- `search_providers`: distance plus every filter, with paged results; `get_provider` for the provider page.
+- Partner pilot: `submit_partner_claim` and `review_partner_claim`; `portal_*` functions for the listing, hours, services, slots, bookings, requests and orders; `book_slot` and `cancel_appointment` for patients.
+- Renewals and orders: `request_prescription_confirmation`, `request_renewal`, `place_medication_order`, `cancel_medication_order`, `set_renewal_alerts`, `revoke_consents`.
+- Scheduled jobs: `private.run_dose_reminders` (every 15 minutes) and `private.run_supply_alerts` (daily; also sends renewal requests to clinics when the patient allowed it).
+- `private.notify`: one place that creates notifications. In-app only for now.
+- Assistant (app server): emergency rules → identifiers removed → Claude chooses from the catalogue → links into the Care Finder.
+
+Still to build:
+
+- `geocode`: typed addresses to coordinates, with caching.
+- `import_providers`: scheduled import from the official sources; updates existing rows using the source ID and sets `last_verified_at`.
+- Email, web push or SMS delivery on top of `notifications`.
+
+### 5.5 Built differently from the plan
+
+| Plan | Built | Why |
+|---|---|---|
+| PostGIS for distance | Latitude and longitude columns, distance computed in SQL with a bounding-box prefilter | Fast enough for one island's few thousand listings, and testable without extensions. Switch to PostGIS if the directory grows province-wide. |
+| pgvector matching for the assistant | Claude chooses from the catalogue of kinds of care, with a fixed answer format; keyword matching as fallback | About 25 kinds of care fit in one prompt, so embeddings add nothing yet. The answer can only name catalogue entries. |
+| Assistant in a Supabase Edge Function | On the app server | The app server already holds secrets and runs every request; one less service to deploy. |
+| React Query in the browser | Route loaders and actions on the server | Pages arrive with their data, work without JavaScript, and the browser never talks to Supabase. |
+| react-i18next | Small typed message files | Missing translations fail the type check; no extra library. |
+| Tailwind + CSS Modules | Tailwind only | One way to style. |
+| Email, push and SMS reminders | In-app notifications | No outside messaging service (and no personal data sent to one) until the privacy assessment covers it. |
+| `practitioners` table, doctors' RAMQ status | Not built; coverage is stored per service | Needs the official sources and their licences (§4.1, §8). |
+| `partner_verifications` with documents in Storage | `partner_claims`: professional order, permit number and contact details, reviewed by an admin | Enough for a pilot with a few partners, checked by hand against the professional registers. |
 
 ---
 
 ## 6. Data model (additions to the current schema)
+
+Built in migrations `003` to `009` as described here, except where §5.5 says otherwise: no PostGIS `location` column or embeddings, no `practitioners` yet, and `partner_claims` instead of `partner_verifications`.
 
 Existing: `profiles`, `medications`, `prescriptions`, `dose_logs`, and `audit_log` (who did what, to which record, and when; new entries only, never edited or deleted — added in migration 002).
 
@@ -303,51 +331,57 @@ Existing: `profiles`, `medications`, `prescriptions`, `dose_logs`, and `audit_lo
 
 ## 7. Roadmap
 
-Each phase delivers something useful on its own.
+Each phase delivers something useful on its own. ✅ means built and tested with fictional data. The "done when" goals that involve real people (real bookings, a real renewal) can only be met in the pilot.
 
-### Phase 0 — Make the app public-first (small)
-- ✅ Server rendering (React Router framework mode) with cookie-based Supabase auth, and the server-logic foundation (migration `002`).
-- `/` becomes the search-first home page; stop sending visitors straight to sign-in.
-- Move the dashboard to `/me` (the account guard already exists).
-- Fix existing issues:
-  - ✅ the sign-in page redirected while it was still rendering (now a server redirect);
-  - "today" is calculated in UTC instead of local time;
-  - ✅ cached data wasn't tied to the signed-in user (now cleared on sign-out or account switch);
-  - a "skipped" dose is labelled "Missed".
-- Finish or undo the half-done Tailwind v4 change: most utility classes (`rounded-md`, `px-4`, …) are missing from the built CSS.
-- Add French/English translations (French default) and move the Supabase project to the Canada (Central) region before any real patient data exists.
-- **Done when:** a visitor reaches useful content without seeing a login screen.
+### Phase 0 — Make the app public-first ✅
+- Server rendering (React Router framework mode) with cookie-based Supabase auth, and the server-logic foundation (migration `002`).
+- `/` is the search-first home page; visitors are never sent straight to sign-in.
+- The dashboard moved to `/me` (`/dashboard` redirects there).
+- Fixed: the sign-in page redirecting while rendering; "today" calculated in UTC (now Montréal time); cached data not tied to the signed-in user; "skipped" doses labelled "Missed"; the half-done Tailwind 4 change.
+- French and English, French by default.
+- **Still to do:** move the Supabase project to the Canada (Central) region before any real patient data exists.
+- **Done when:** a visitor reaches useful content without seeing a login screen. ✅
 
-### Phase 1 — Care Finder MVP (launch city)
-- PostGIS, the `providers` / `provider_services` / `specialties` / `opening_hours` tables.
-- Import public network facilities for the whole island of Montréal from Données Québec, plus doctors' RAMQ status.
-- Add private physio, imaging and lab clinics in the first boroughs by hand.
-- Search page with distance, specialty, public/private and open-now filters; list + map; provider pages with contact details and external booking links.
-- "Report a mistake" + admin review queue.
-- **Done when:** anyone in the first Montréal boroughs can find the nearest physiotherapist (or GP, imaging centre, etc.) and get their contact details in under a minute.
+### Phase 1 — Care Finder MVP ✅ (fictional data)
+- Tables for providers, services with their coverage, kinds of care, opening hours, boroughs and postal areas.
+- Search with distance, kind of care, type, public/private, coverage, language, wheelchair access, open now, accepting new patients and online booking; list and map; provider pages with contact details, external booking links and the official Quebec services.
+- "Report a mistake" and the admin review queue.
+- About 300 fictional listings across the island (`synthetic_directory.sql`, generated).
+- **Still to do:** import public network facilities from Données Québec; add the real private physio, imaging and lab clinics in the first boroughs; doctors' RAMQ status; geocoding typed addresses.
+- **Done when:** anyone in the first Montréal boroughs can find the nearest physiotherapist (or GP, imaging centre, etc.) and get their contact details in under a minute. ✅ with fictional data.
 
-### Phase 2 — Information Hub
-- Medication pages from the official database; first 30–50 topic pages and "which professional do I need?" guides linked to the Care Finder.
-- **Done when:** every topic page links to a matching search.
+### Phase 2 — Information Hub ✅ (demo content)
+- Topic and medication pages in French and English, with sources and review dates, and the "which professional do I need?" guide.
+- 12 demo topics, each linked to a matching search (a test checks every topic has one).
+- **Still to do:** medication pages from Health Canada's Drug Product Database and the RAMQ list; 30–50 topics written or reviewed by health professionals.
+- **Done when:** every topic page links to a matching search. ✅
 
-### Phase 3 — My Health accounts
-- Prescription tracking (current MVP, cleaned up), dose reminders with `pg_cron` + notifications, adherence summary, saved providers, privacy page (consents, export, delete).
-- **Done when:** a patient gets a reminder for a missed dose and can export or delete their data.
+### Phase 3 — My Health accounts ✅
+- Prescriptions with dose times and supply end date, today's doses, adherence summary.
+- Missed-dose reminders and running-low warnings (`pg_cron`, in-app notifications).
+- Saved places; privacy page with consents, data export and account deletion.
+- **Done when:** a patient gets a reminder for a missed dose and can export or delete their data. ✅
 
-### Phase 4 — Partner pilot (3–5 clinics)
-- Partner portal: claim a listing, get verified, add staff.
-- Partner clinics manage their listing and time slots; patients book appointments.
-- Audit log in place.
-- **Done when:** real bookings are made through the app at partner clinics.
+### Phase 4 — Partner pilot ✅ (ready for a pilot)
+- Claim a listing, admin approval, then the partner portal: listing, hours, services, time slots, bookings.
+- Patients book and cancel; clinics confirm, decline, cancel or complete. Every step is in the audit log and notifies the other side.
+- **Still to do:** inviting staff (the `staff` role exists, but there's no screen to add staff yet); rescheduling (for now, cancel and book again); syncing slots from clinics' booking software; recruiting 3–5 pilot clinics.
+- **Done when:** real bookings are made through the app at partner clinics. Needs the pilot.
 
-### Phase 5 — Renewals, then pharmacy orders
-- `partner_confirmed` prescriptions, consents, "running low" alerts to clinics, renewal workflow.
-- Partner pharmacy pilot: pickup first, delivery later and only where allowed.
-- **Done when:** a patient's renewal and pickup are completed fully through the app at partner clinics and pharmacies.
+### Phase 5 — Renewals, then pharmacy orders ✅ (ready for a pilot)
+- `partner_confirmed` prescriptions: the patient asks a partner clinic, which confirms or declines. Editing the medication, dose or schedule removes the confirmation, and so does deleting the confirming clinic's listing (migration `009`).
+- Consent recorded whenever the patient sends a clinic or pharmacy a request, and withdrawable from the privacy page.
+- Running-low alerts to the patient and, if allowed, an automatic renewal request to the clinic; the clinic renews, asks for an appointment, or declines.
+- Orders from partner pharmacies: pickup, or delivery when the pharmacy offers it. The pharmacy accepts or rejects the order, marks it ready for pickup or out for delivery, then completed. The patient can cancel until the pharmacy marks it ready or sends it out.
+- **Still to do:** confirm the pharmacy rules with the Ordre des pharmaciens (§4.4), and offer delivery only where allowed; recruit partner pharmacies.
+- **Done when:** a patient's renewal and pickup are completed fully through the app at partner clinics and pharmacies. Needs the pilot.
 
-### Phase 6 — Search Assistant
-- Specialty description embeddings, emergency check, assistant Edge Function, Care Finder handoff.
-- **Done when:** the assistant turns everyday descriptions into correct searches, and the emergency check passes a set of test cases.
+### Phase 6 — Search Assistant ✅
+- Emergency check with fixed rules before any AI (911, 988, the Poison Centre, 811), tested with French and English phrases.
+- Identifiers removed from the text; Claude chooses up to three kinds of care from the catalogue, in a fixed answer format; if Claude declines, the API retries on another model; if it fails, keyword matching takes over.
+- Results link into the Care Finder, keeping the postal code. Rate-limited.
+- **Still to do:** a test set of everyday descriptions (French and English) with the expected kinds of care, reviewed by a clinician, to measure the "done when" goal; a clinician's review of the emergency phrases.
+- **Done when:** the assistant turns everyday descriptions into correct searches, and the emergency check passes a set of test cases. The emergency check passes its tests; accuracy needs the test set above.
 
 ---
 
@@ -356,9 +390,12 @@ Each phase delivers something useful on its own.
 1. ~~Launch region~~ → **Montréal (06)**. Still to decide: which boroughs to fill with private clinics first.
 2. Licences and reuse terms for each data source in §4.1, especially the professional orders' directories.
 3. Law 25 legal review: privacy impact assessment, privacy policy, person in charge of privacy.
-4. Notification channels for the first version (email + web push, SMS later?).
-5. AI provider and model for the assistant. Prefer one that can keep data in Canada, or send it nothing that identifies the user.
+4. Notification channels beyond in-app notifications (email, web push, SMS), and which provider sends them.
+5. ~~AI provider and model~~ → **Claude** (`claude-opus-5-5` by default, set with `ASSISTANT_MODEL`). It receives only the description, with identifiers removed. Still to decide:
+   - whether sending even de-identified health descriptions outside Quebec is acceptable (part of the privacy impact assessment);
+   - whether a cheaper model is accurate enough, once the assistant has a test set (§7, Phase 6).
 6. Partner business model: free pilot, subscription, or per-booking fee. Search ranking must never be paid.
+7. Who reviews the health content and the emergency rules before launch, and how often (a clinician, a pharmacist, a partner organisation).
 
 ## 9. Out of scope (for now)
 
@@ -367,3 +404,37 @@ Each phase delivers something useful on its own.
 - Health-y handling delivery itself or holding medication stock.
 - Payments between patients and clinics.
 - Native mobile apps (the web app should be mobile-first; a phone-installable web app can come later).
+
+## 10. Go-live checklist
+
+Everything here is needed before real patients use the app. The legal items need a lawyer (§4.4).
+
+**Data**
+- [ ] Remove the demo data (README → "Removing the demo data") and replace the demo topics and medications.
+- [ ] Import the public network facilities from Données Québec, after checking the licence (§4.1).
+- [ ] Add the real private physio, imaging and lab clinics in the first boroughs, each with its source and `last_verified_at`.
+- [ ] Medication pages from Health Canada's Drug Product Database and the RAMQ list.
+- [ ] Every topic page written or reviewed by a health professional, with real sources and review dates.
+- [ ] Check every official link and phone number in `client/src/features/directory/official.ts` and the emergency box (911, 988, 811, Info-Social, the Poison Centre, Rendez-vous santé Québec, Clic Santé).
+
+**Legal and privacy**
+- [ ] Law 25: person in charge of privacy named and published, privacy policy, consent wording reviewed.
+- [ ] Privacy impact assessment covering the hosting, the AI service, the map tiles and any email or SMS provider.
+- [ ] Health Canada: confirm the assistant isn't a medical device (it routes to a kind of care; it doesn't diagnose).
+- [ ] Pharmacy rules confirmed with the Ordre des pharmaciens; listing rules with the professional orders.
+- [ ] Terms of use, and a French-language review of the interface and content.
+
+**Hosting and security**
+- [ ] Supabase project in Canada (Central), and the app server hosted in Canada.
+- [ ] `SUPABASE_SERVICE_ROLE_KEY` and `ANTHROPIC_API_KEY` stored as secrets on the host, never in the repository.
+- [ ] Rate limits are kept in each server's memory: with more than one server, move them to a shared store or the database.
+- [ ] Map tiles from a tile provider: the public OpenStreetMap servers don't allow production traffic. The tile URL is in `ResultsMap.tsx`.
+- [ ] Supabase Auth: French and English email templates, a production email (SMTP) provider, the production redirect URL, bot protection on sign-up.
+- [ ] Backups and point-in-time recovery turned on; a short list of who can open the production database.
+
+**Checks**
+- [ ] The two `pg_cron` jobs exist and run (Supabase dashboard → Cron).
+- [ ] Database tests and smoke tests pass against a staging project with the real migrations.
+- [ ] The main flows tested on real phones and browsers, including with a screen reader.
+- [ ] Assistant: test set built and reviewed by a clinician, emergency phrases reviewed, model and cost decided (§8).
+- [ ] Each partner checked against its professional register before its claim is approved, with a signed pilot agreement.
