@@ -7,6 +7,7 @@ export default [
     // Public pages: rendered on the server for search engines and a fast first paint.
     index('pages/HomePage.tsx'),
     route('find', 'pages/find/FindPage.tsx'),
+    route('assistant', 'pages/assistant/AssistantPage.tsx'),
     route('providers/:id', 'pages/providers/ProviderPage.tsx'),
     route('info', 'pages/info/InfoPage.tsx'),
     route('info/professionals', 'pages/info/ProfessionalsPage.tsx'),

@@ -1,4 +1,4 @@
-import { Link, useSearchParams } from 'react-router'
+import { Form, Link, useSearchParams } from 'react-router'
 import type { Route } from './+types/HomePage'
 import { supabaseContext } from '@/features/auth/auth.server'
 import { listSpecialties } from '@/features/directory/directory.server'
@@ -7,7 +7,8 @@ import { SearchForm } from '@/features/directory/components/SearchForm'
 import { useAuth } from '@/features/auth/useAuth'
 import { useI18n } from '@/i18n/context'
 import { pageMeta } from '@/i18n/meta'
-import { ButtonLink } from '@/components/ui/Button'
+import { Button, ButtonLink } from '@/components/ui/Button'
+import { Textarea } from '@/components/ui/Field'
 import { Alert, Card, SectionTitle } from '@/components/ui/Card'
 
 export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, null, { descriptionKey: 'home.meta.description' })
@@ -57,6 +58,21 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
           </ul>
         </section>
       )}
+
+      <Card className="space-y-3 border-accent/40">
+        <SectionTitle>{t('home.assistant.title')}</SectionTitle>
+        <p className="text-ink-2">{t('home.assistant.body')}</p>
+        <Form method="post" action="/assistant" className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <label htmlFor="assistant-text" className="sr-only">
+            {t('assistant.label')}
+          </label>
+          <Textarea id="assistant-text" name="text" rows={2} required minLength={3} maxLength={600} placeholder={t('assistant.placeholder')} />
+          <Button type="submit" className="shrink-0">
+            {t('assistant.submit')}
+          </Button>
+        </Form>
+        <p className="text-xs text-ink-3">{t('assistant.privacy')}</p>
+      </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="space-y-3">

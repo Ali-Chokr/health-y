@@ -1,4 +1,5 @@
 import { admin } from './admin'
+import { assistant } from './assistant'
 import { auth } from './auth'
 import { common } from './common'
 import { directory } from './directory'
@@ -11,7 +12,7 @@ import { portal } from './portal'
 import { provider } from './provider'
 
 // Add each new message area to both lists.
-const fr = { ...common.fr, ...auth.fr, ...home.fr, ...me.fr, ...directory.fr, ...provider.fr, ...admin.fr, ...info.fr, ...notifications.fr, ...portal.fr, ...orders.fr }
+const fr = { ...common.fr, ...auth.fr, ...home.fr, ...me.fr, ...directory.fr, ...provider.fr, ...admin.fr, ...info.fr, ...notifications.fr, ...portal.fr, ...orders.fr, ...assistant.fr }
 const en: Record<keyof typeof fr, string> = {
   ...common.en,
   ...auth.en,
@@ -24,6 +25,7 @@ const en: Record<keyof typeof fr, string> = {
   ...notifications.en,
   ...portal.en,
   ...orders.en,
+  ...assistant.en,
 }
 
 export type MessageKey = keyof typeof fr
