@@ -24,6 +24,8 @@ export type Translator = {
   km: (value: number) => string
 }
 
+const FIELD_OPTIONS = ['weekday', 'era', 'year', 'month', 'day', 'hour', 'minute', 'second'] as const
+
 function toDate(value: Date | string): Date {
   return value instanceof Date ? value : new Date(value)
 }
@@ -54,7 +56,12 @@ export function createTranslator(locale: Locale): Translator {
       return t(`${key}.${form}` as MessageKey, { count, ...params })
     },
     date: (value, options) =>
-      new Intl.DateTimeFormat(intlLocale, { dateStyle: 'medium', timeZone: TIME_ZONE, ...options }).format(toDate(value)),
+      new Intl.DateTimeFormat(intlLocale, {
+        // Intl refuses dateStyle together with individual fields (weekday, month, …).
+        ...(options && FIELD_OPTIONS.some((field) => field in options) ? {} : { dateStyle: 'medium' }),
+        timeZone: TIME_ZONE,
+        ...options,
+      }).format(toDate(value)),
     time: (value) => new Intl.DateTimeFormat(intlLocale, { timeStyle: 'short', timeZone: TIME_ZONE }).format(toDate(value)),
     dateTime: (value) =>
       new Intl.DateTimeFormat(intlLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: TIME_ZONE }).format(

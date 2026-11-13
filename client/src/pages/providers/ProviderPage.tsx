@@ -3,6 +3,7 @@ import type { Route } from './+types/ProviderPage'
 import { requireUser, supabaseContext, userContext } from '@/features/auth/auth.server'
 import { getProviderDetail, submitListingReport } from '@/features/directory/directory.server'
 import { isSaved, setSaved } from '@/features/me/me.server'
+import { listOpenSlots, type Slot } from '@/features/booking/booking.server'
 import {
   REPORT_KINDS,
   languageNames,
@@ -18,7 +19,7 @@ import { createTranslator } from '@/i18n/translator'
 import type { MessageKey } from '@/i18n/messages'
 import { clientKey, rateLimit } from '@/utils/rateLimit.server'
 import { formResult } from '@/utils/formResult'
-import { zonedParts } from '@/utils/time'
+import { zonedDateString, zonedParts } from '@/utils/time'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Alert, Badge, Card, SectionTitle } from '@/components/ui/Card'
 import { Field, Select, Textarea } from '@/components/ui/Field'
@@ -29,9 +30,12 @@ export async function loader({ params, context }: Route.LoaderArgs) {
   const user = context.get(userContext)
   const detail = await getProviderDetail(supabase, params.id)
   if (!detail) throw data(null, { status: 404 })
-  const saved = user ? await isSaved(supabase, user.id, params.id) : false
+  const [saved, slots] = await Promise.all([
+    user ? isSaved(supabase, user.id, params.id) : false,
+    detail.provider.is_partner && detail.provider.booking_enabled ? listOpenSlots(supabase, params.id) : [],
+  ])
   // Decided on the server so the highlighted day matches between server and browser.
-  return { ...detail, saved, todayWeekday: zonedParts(new Date()).weekday }
+  return { ...detail, saved, slots, todayWeekday: zonedParts(new Date()).weekday }
 }
 
 export const meta: Route.MetaFunction = ({ data: page, matches }) => {
@@ -76,7 +80,7 @@ const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0]
 
 export default function ProviderPage({ loaderData, actionData }: Route.ComponentProps) {
   const { t, tp, date, number, locale, intlLocale } = useI18n()
-  const { provider, services, hours, open_now: openNow, todayWeekday, saved } = loaderData
+  const { provider, services, hours, open_now: openNow, todayWeekday, saved, slots } = loaderData
   const serviceCodes = new Set(services.map((s) => s.code))
   const todayHours = hours.filter((h) => h.weekday === todayWeekday)
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${provider.latitude},${provider.longitude}`
@@ -186,6 +190,8 @@ export default function ProviderPage({ loaderData, actionData }: Route.Component
             {provider.email && <p className="break-all text-ink-2">{provider.email}</p>}
           </Card>
 
+          {provider.is_partner && provider.booking_enabled && <OnlineBooking providerId={provider.id} slots={slots} />}
+
           <Card className="space-y-3 text-sm">
             <h2 className="font-semibold">{t('provider.booking.title')}</h2>
             {provider.booking_url ? (
@@ -233,10 +239,53 @@ export default function ProviderPage({ loaderData, actionData }: Route.Component
             <p>{t(provider.registry_verified ? 'provider.trust.verified' : 'provider.trust.notVerified')}</p>
             {provider.is_partner && <p>{t('provider.trust.partner')}</p>}
             {provider.last_verified_at && <p className="text-ink-3">{t('provider.trust.updated', { date: date(provider.last_verified_at) })}</p>}
+            <Link to={`/providers/${provider.id}/claim`} className={`${linkClasses} block pt-1`}>
+              {t('claim.cta')}
+            </Link>
           </Card>
         </aside>
       </div>
     </article>
+  )
+}
+
+/** Next open times, grouped by day; each opens the booking confirmation page. */
+function OnlineBooking({ providerId, slots }: { providerId: string; slots: Slot[] }) {
+  const { t, date, time } = useI18n()
+  const days = new Map<string, Slot[]>()
+  for (const slot of slots) {
+    const day = zonedDateString(new Date(slot.starts_at))
+    if (days.size >= 5 && !days.has(day)) break
+    days.set(day, [...(days.get(day) ?? []), slot])
+  }
+
+  return (
+    <Card className="space-y-3 border-accent/40 text-sm">
+      <h2 className="font-semibold">{t('booking.title')}</h2>
+      {days.size === 0 ? (
+        <p className="text-ink-2">{t('booking.none')}</p>
+      ) : (
+        <>
+          <p className="text-ink-2">{t('booking.choose')}</p>
+          {[...days].map(([day, daySlots]) => (
+            <div key={day} className="space-y-1.5">
+              <p className="font-medium capitalize">{date(daySlots[0]!.starts_at, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {daySlots.map((slot) => (
+                  <Link
+                    key={slot.id}
+                    to={`/providers/${providerId}/book/${slot.id}`}
+                    className="rounded-md border border-accent/40 bg-accent-soft/40 px-2 py-1 font-medium text-accent-strong hover:bg-accent-soft"
+                  >
+                    {time(slot.starts_at)}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ))}
+        </>
+      )}
+    </Card>
   )
 }
 

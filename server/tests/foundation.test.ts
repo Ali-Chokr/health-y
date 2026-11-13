@@ -85,7 +85,7 @@ describe('prescriptions', () => {
 
 describe('private schema', () => {
   // Helpers that RLS policies and invoker functions need. Everything else must stay closed.
-  const CALLABLE_BY_API_ROLES = ['distance_km', 'fold', 'has_role', 'is_open']
+  const CALLABLE_BY_API_ROLES = ['distance_km', 'fold', 'has_role', 'is_member', 'is_open']
 
   it('no private function is callable by the API roles unless allowed', async () => {
     const open = await db.query<{ name: string; role: string }>(`

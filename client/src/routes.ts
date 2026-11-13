@@ -16,17 +16,31 @@ export default [
 
     // Signed-in areas: the guard sends visitors to /auth before anything renders.
     layout('routes/require-auth.tsx', [
+      route('providers/:id/book/:slotId', 'pages/providers/BookPage.tsx'),
+      route('providers/:id/claim', 'pages/providers/ClaimPage.tsx'),
+
       route('me', 'pages/me/MeLayout.tsx', [
         index('pages/me/MeOverviewPage.tsx'),
         route('prescriptions', 'pages/me/PrescriptionsPage.tsx'),
         route('prescriptions/:id', 'pages/me/PrescriptionEditPage.tsx'),
+        route('appointments', 'pages/me/AppointmentsPage.tsx'),
         route('saved', 'pages/me/SavedPage.tsx'),
         route('notifications', 'pages/me/NotificationsPage.tsx'),
         route('privacy', 'pages/me/PrivacyPage.tsx'),
       ]),
+
+      route('portal', 'pages/portal/PortalIndexPage.tsx'),
+      route('portal/:providerId', 'pages/portal/PortalLayout.tsx', [
+        index('pages/portal/PortalOverviewPage.tsx'),
+        route('bookings', 'pages/portal/PortalBookingsPage.tsx'),
+        route('slots', 'pages/portal/PortalSlotsPage.tsx'),
+        route('listing', 'pages/portal/PortalListingPage.tsx'),
+      ]),
+
       route('admin', 'pages/admin/AdminLayout.tsx', [
         index('routes/redirect.ts', { id: 'redirect-admin' }),
         route('reports', 'pages/admin/AdminReportsPage.tsx'),
+        route('claims', 'pages/admin/AdminClaimsPage.tsx'),
       ]),
     ]),
 

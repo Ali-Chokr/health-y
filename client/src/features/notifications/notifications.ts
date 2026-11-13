@@ -29,6 +29,7 @@ const KNOWN_KINDS = new Set([
   'order_rejected',
   'order_cancelled',
   'claim_approved',
+  'portal_booking_requested',
   'claim_rejected',
 ])
 
@@ -44,7 +45,9 @@ export function describeNotification(n: AppNotification, i18n: Translator): { te
   }
   const key = (KNOWN_KINDS.has(n.kind) ? `notif.${n.kind}` : 'notif.unknown') as MessageKey
 
-  const href = n.kind.startsWith('appointment_')
+  const href = n.kind === 'portal_booking_requested' && str('provider_id')
+    ? `/portal/${str('provider_id')}/bookings`
+    : n.kind.startsWith('appointment_')
     ? '/me/appointments'
     : n.kind.startsWith('order_') || n.kind.startsWith('renewal_') || n.kind.startsWith('confirmation_')
       ? '/me/orders'
