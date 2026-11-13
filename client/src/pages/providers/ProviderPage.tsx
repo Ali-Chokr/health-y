@@ -1,7 +1,8 @@
-import { data, Link, useFetcher } from 'react-router'
+import { data, Form, Link, useFetcher } from 'react-router'
 import type { Route } from './+types/ProviderPage'
-import { supabaseContext } from '@/features/auth/auth.server'
+import { requireUser, supabaseContext, userContext } from '@/features/auth/auth.server'
 import { getProviderDetail, submitListingReport } from '@/features/directory/directory.server'
+import { isSaved, setSaved } from '@/features/me/me.server'
 import {
   REPORT_KINDS,
   languageNames,
@@ -24,10 +25,13 @@ import { Field, Select, Textarea } from '@/components/ui/Field'
 import { linkClasses } from '@/components/ui/styles'
 
 export async function loader({ params, context }: Route.LoaderArgs) {
-  const detail = await getProviderDetail(context.get(supabaseContext), params.id)
+  const supabase = context.get(supabaseContext)
+  const user = context.get(userContext)
+  const detail = await getProviderDetail(supabase, params.id)
   if (!detail) throw data(null, { status: 404 })
+  const saved = user ? await isSaved(supabase, user.id, params.id) : false
   // Decided on the server so the highlighted day matches between server and browser.
-  return { ...detail, todayWeekday: zonedParts(new Date()).weekday }
+  return { ...detail, saved, todayWeekday: zonedParts(new Date()).weekday }
 }
 
 export const meta: Route.MetaFunction = ({ data: page, matches }) => {
@@ -42,10 +46,19 @@ export const meta: Route.MetaFunction = ({ data: page, matches }) => {
 
 type ReportResult = { intent: 'report'; ok: boolean; error?: 'invalid' | 'rate_limited' }
 
-export async function action({ request, params, context }: Route.ActionArgs) {
+export async function action({ request, params, url, context }: Route.ActionArgs) {
   const form = await request.formData()
+  const intent = form.get('intent')
+
+  if (intent === 'save' || intent === 'unsave') {
+    // Visitors are sent to sign in, then back here.
+    const user = requireUser({ url, context })
+    await setSaved(context.get(supabaseContext), user.id, params.id, intent === 'save')
+    return { intent, ok: true }
+  }
+
   const fail = (error: 'invalid' | 'rate_limited', status: number) => data<ReportResult>({ intent: 'report', ok: false, error }, { status })
-  if (form.get('intent') !== 'report') return fail('invalid', 400)
+  if (intent !== 'report') return fail('invalid', 400)
 
   // Bots fill every field; people never see this one.
   if (String(form.get('website') ?? '') !== '') return { intent: 'report', ok: true } satisfies ReportResult
@@ -63,7 +76,7 @@ const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0]
 
 export default function ProviderPage({ loaderData, actionData }: Route.ComponentProps) {
   const { t, tp, date, number, locale, intlLocale } = useI18n()
-  const { provider, services, hours, open_now: openNow, todayWeekday } = loaderData
+  const { provider, services, hours, open_now: openNow, todayWeekday, saved } = loaderData
   const serviceCodes = new Set(services.map((s) => s.code))
   const todayHours = hours.filter((h) => h.weekday === todayWeekday)
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${provider.latitude},${provider.longitude}`
@@ -82,7 +95,15 @@ export default function ProviderPage({ loaderData, actionData }: Route.Component
           {provider.is_partner && <Badge tone="accent">{t('provider.trust.partner')}</Badge>}
           {provider.registry_verified && <Badge>✓ {t('card.verified')}</Badge>}
         </div>
-        <h1 className="font-display text-3xl tracking-tight sm:text-4xl">{provider.name}</h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="font-display text-3xl tracking-tight sm:text-4xl">{provider.name}</h1>
+          <Form method="post">
+            <input type="hidden" name="intent" value={saved ? 'unsave' : 'save'} />
+            <Button type="submit" variant="outline" size="sm" aria-pressed={saved}>
+              {saved ? `★ ${t('me.saved.remove')}` : `☆ ${t('me.saved.add')}`}
+            </Button>
+          </Form>
+        </div>
         <p className="flex flex-wrap items-center gap-2 text-ink-2">
           <Badge tone={openNow ? 'success' : 'neutral'}>{t(openNow ? 'provider.openNow' : 'provider.closedNow')}</Badge>
           <span>
@@ -256,7 +277,7 @@ function WeekHours({ hours, todayWeekday }: { hours: OpeningHours[]; todayWeekda
   )
 }
 
-function ReportMistake({ actionData }: { actionData?: ReportResult }) {
+function ReportMistake({ actionData }: { actionData?: { intent: string; ok: boolean; error?: ReportResult['error'] } }) {
   const { t } = useI18n()
   const fetcher = useFetcher<ReportResult>()
   const result = formResult(fetcher.data, actionData, 'report')

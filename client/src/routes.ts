@@ -16,7 +16,14 @@ export default [
 
     // Signed-in areas: the guard sends visitors to /auth before anything renders.
     layout('routes/require-auth.tsx', [
-      route('me', 'pages/me/MeOverviewPage.tsx'),
+      route('me', 'pages/me/MeLayout.tsx', [
+        index('pages/me/MeOverviewPage.tsx'),
+        route('prescriptions', 'pages/me/PrescriptionsPage.tsx'),
+        route('prescriptions/:id', 'pages/me/PrescriptionEditPage.tsx'),
+        route('saved', 'pages/me/SavedPage.tsx'),
+        route('notifications', 'pages/me/NotificationsPage.tsx'),
+        route('privacy', 'pages/me/PrivacyPage.tsx'),
+      ]),
       route('admin', 'pages/admin/AdminLayout.tsx', [
         index('routes/redirect.ts', { id: 'redirect-admin' }),
         route('reports', 'pages/admin/AdminReportsPage.tsx'),
@@ -31,4 +38,5 @@ export default [
   route('auth/confirm', 'routes/auth.confirm.ts'),
   route('auth/sign-out', 'routes/auth.sign-out.ts'),
   route('lang', 'routes/lang.ts'),
+  route('me/privacy/export', 'routes/me.export.ts'),
 ] satisfies RouteConfig

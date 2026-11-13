@@ -5,13 +5,16 @@
 -- and visitors can only *report* mistakes, which admins review.
 
 -- ---------------------------------------------------------------------------
--- 0. Private schema: per-function grants from now on
+-- 0. Private schema: reachable, but every function closed unless granted
 -- ---------------------------------------------------------------------------
 -- Policies and invoker functions run as the API role, so the API roles need to *reach*
 -- the private schema for the few helpers they use. The schema stays out of Supabase's
--- exposed API schemas, and every function in it is closed unless granted explicitly.
-alter default privileges in schema private revoke execute on functions from public;
-revoke execute on all functions in schema private from public;
+-- exposed API schemas.
+-- Postgres lets everyone (PUBLIC) execute new functions, and a per-schema default can't
+-- change that, so EVERY migration ends with:
+--   revoke execute on all functions in schema private from public;
+-- Helpers the API roles need get an explicit grant (that revoke doesn't remove it).
+-- tests/foundation.test.ts fails if a private function is callable without being allowed.
 grant usage on schema private to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -455,3 +458,6 @@ $$;
 
 revoke execute on function public.get_my_account_summary() from public, anon;
 grant execute on function public.get_my_account_summary() to authenticated;
+
+-- Close every private function to everyone except explicit grants (see 003).
+revoke execute on all functions in schema private from public;

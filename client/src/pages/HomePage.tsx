@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import type { Route } from './+types/HomePage'
 import { supabaseContext } from '@/features/auth/auth.server'
 import { listSpecialties } from '@/features/directory/directory.server'
@@ -8,7 +8,7 @@ import { useAuth } from '@/features/auth/useAuth'
 import { useI18n } from '@/i18n/context'
 import { pageMeta } from '@/i18n/meta'
 import { ButtonLink } from '@/components/ui/Button'
-import { Card, SectionTitle } from '@/components/ui/Card'
+import { Alert, Card, SectionTitle } from '@/components/ui/Card'
 
 export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, null, { descriptionKey: 'home.meta.description' })
 
@@ -23,10 +23,12 @@ export async function loader({ context }: Route.LoaderArgs) {
 export default function HomePage({ loaderData }: Route.ComponentProps) {
   const { t, locale } = useI18n()
   const { isAuthenticated } = useAuth()
+  const [searchParams] = useSearchParams()
   const { specialties, popular } = loaderData
 
   return (
     <div className="space-y-10">
+      {searchParams.get('deleted') === '1' && <Alert tone="success">{t('me.privacy.deleted')}</Alert>}
       <section className="space-y-5 pt-2">
         <div className="space-y-3">
           <h1 className="max-w-3xl font-display text-4xl tracking-tight sm:text-5xl">{t('home.title')}</h1>

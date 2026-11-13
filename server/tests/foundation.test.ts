@@ -83,6 +83,21 @@ describe('prescriptions', () => {
   })
 })
 
+describe('private schema', () => {
+  // Helpers that RLS policies and invoker functions need. Everything else must stay closed.
+  const CALLABLE_BY_API_ROLES = ['distance_km', 'fold', 'has_role', 'is_open']
+
+  it('no private function is callable by the API roles unless allowed', async () => {
+    const open = await db.query<{ name: string; role: string }>(`
+      select p.proname as name, r.rolname as role
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      cross join (values ('anon'), ('authenticated')) as r(rolname)
+      where n.nspname = 'private' and has_function_privilege(r.rolname, p.oid, 'execute')
+      order by 1, 2`)
+    expect(open.filter((row) => !CALLABLE_BY_API_ROLES.includes(row.name))).toEqual([])
+  })
+})
+
 describe('audit log', () => {
   it('rejects direct writes from the API', async () => {
     const insert = await db.as(alice, () => errorOf(db.query(`insert into public.audit_log (action, entity_table) values ('x', 'y')`)))

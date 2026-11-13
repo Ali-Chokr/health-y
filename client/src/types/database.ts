@@ -20,14 +20,19 @@ export type Medication = {
 export type Prescription = {
   id: string
   user_id: string
-  medication_id: string
+  /** Null when the medication isn't in the list (free-text name). */
+  medication_id: string | null
   medication_name: string
   dosage: string
   unit: string
   frequency: string
   frequency_per_day: number
+  /** 'HH:MM:SS', Montréal time. */
+  dose_times: string[]
   start_date: string
   end_date: string | null
+  /** When the current supply runs out (drives "running low" alerts). */
+  supply_end_date: string | null
   notes: string | null
   is_active: boolean
   created_at: string

@@ -80,3 +80,6 @@ revoke insert, update, delete, truncate on public.health_topics from anon, authe
 
 drop policy if exists "Anyone can read health topics" on public.health_topics;
 create policy "Anyone can read health topics" on public.health_topics for select using (true);
+
+-- Close every private function to everyone except explicit grants (see 003).
+revoke execute on all functions in schema private from public;
