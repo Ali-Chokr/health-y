@@ -100,9 +100,28 @@ describe('suggestCare', () => {
       followUp: null,
       source: 'ai',
     })
-    const request = (parse.mock.calls[0] as unknown[])[0] as { messages: { content: string }[]; output_config: { effort: string } }
+    const request = (parse.mock.calls[0] as unknown[])[0] as {
+      messages: { content: string }[]
+      output_config: { effort: string }
+      system: { text: string; cache_control?: unknown }[]
+      cache_control?: unknown
+    }
     expect(request.messages[0]!.content).not.toContain('514-555-0123')
     expect(request.output_config.effort).toBe('low')
+    // Only the shared instructions are cached; the person's text never is.
+    expect(request.system.at(-1)!.cache_control).toEqual({ type: 'ephemeral' })
+    expect(request.cache_control).toBeUndefined()
+  })
+
+  it('sends the same instructions and schema whatever the order of the catalogue, so they can be cached', async () => {
+    const first = fakeClient({ urgency: 'routine', specialty_codes: [], explanation: '', follow_up: null })
+    const second = fakeClient({ urgency: 'routine', specialty_codes: [], explanation: '', follow_up: null })
+    await suggestCare({ text: 'mal au dos', locale: 'fr', specialties: SPECIALTIES }, { client: first.client })
+    await suggestCare({ text: 'back pain', locale: 'en', specialties: [...SPECIALTIES].reverse() }, { client: second.client })
+    type Sent = { system: unknown; output_config: { format: { schema: unknown } } }
+    const sent = (parse: typeof first.parse) => (parse.mock.calls[0] as unknown[])[0] as Sent
+    expect(sent(second.parse).system).toEqual(sent(first.parse).system)
+    expect(sent(second.parse).output_config.format.schema).toEqual(sent(first.parse).output_config.format.schema)
   })
 
   it('shows emergency help when Claude judges it urgent', async () => {

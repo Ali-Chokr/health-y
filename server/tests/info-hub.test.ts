@@ -36,6 +36,10 @@ describe('health information hub', () => {
       select t.slug, code from public.health_topics t, unnest(t.specialty_codes) code
       where code not in (select code from public.specialties)`)
     expect(unknown).toEqual([])
+
+    // Phase 2's goal: every topic leads to a matching search.
+    const unlinked = await db.query(`select slug, locale from public.health_topics where coalesce(cardinality(specialty_codes), 0) = 0`)
+    expect(unlinked).toEqual([])
   })
 
   it('is readable by visitors and not editable through the API', async () => {

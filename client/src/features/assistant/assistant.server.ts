@@ -63,7 +63,8 @@ async function askClaude(
   locale: Locale,
   specialties: Specialty[],
 ): Promise<AssistantResult | null> {
-  const codes = specialties.map((s) => s.code) as [string, ...string[]]
+  // Sorted, like the catalogue, so the schema is identical on every request (and cacheable).
+  const codes = specialties.map((s) => s.code).sort() as [string, ...string[]]
   const schema = z.object({
     urgency: z.enum(['emergency', 'soon', 'routine']),
     specialty_codes: z.array(z.enum(codes)),
@@ -76,9 +77,10 @@ async function askClaude(
     model,
     max_tokens: 2048,
     ...(fallbacks ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
-    cache_control: { type: 'ephemeral' },
     output_config: { effort: 'low', format: betaZodOutputFormat(schema) },
-    system: systemPrompt(specialties),
+    // Cache the shared instructions only. Each person's text is unique, so a marker after it
+    // (automatic caching) would pay the cache-write price on every request and never be read.
+    system: [{ type: 'text', text: systemPrompt(specialties), cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: `Language: ${locale}\n\n<request>\n${text}\n</request>` }],
   })
 

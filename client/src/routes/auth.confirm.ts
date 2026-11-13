@@ -16,7 +16,7 @@ import { safeRedirect } from '@/utils/safeRedirect'
  */
 export async function loader({ url, context }: Route.LoaderArgs) {
   const supabase = context.get(supabaseContext)
-  const next = safeRedirect(url.searchParams.get('next'), '/dashboard')
+  const next = safeRedirect(url.searchParams.get('next'), '/me')
   const code = url.searchParams.get('code')
   const tokenHash = url.searchParams.get('token_hash')
   const type = url.searchParams.get('type') as EmailOtpType | null
