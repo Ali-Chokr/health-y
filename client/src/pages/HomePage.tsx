@@ -1,4 +1,9 @@
+import { Link } from 'react-router'
 import type { Route } from './+types/HomePage'
+import { supabaseContext } from '@/features/auth/auth.server'
+import { listSpecialties } from '@/features/directory/directory.server'
+import { specialtyDescription, specialtyName } from '@/features/directory/directory'
+import { SearchForm } from '@/features/directory/components/SearchForm'
 import { useAuth } from '@/features/auth/useAuth'
 import { useI18n } from '@/i18n/context'
 import { pageMeta } from '@/i18n/meta'
@@ -7,19 +12,49 @@ import { Card, SectionTitle } from '@/components/ui/Card'
 
 export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, null, { descriptionKey: 'home.meta.description' })
 
-export default function HomePage() {
-  const { t } = useI18n()
+export async function loader({ context }: Route.LoaderArgs) {
+  const specialties = await listSpecialties(context.get(supabaseContext))
+  const popular = specialties
+    .filter((s) => s.popular_rank !== null)
+    .sort((a, b) => (a.popular_rank ?? 0) - (b.popular_rank ?? 0))
+  return { specialties, popular }
+}
+
+export default function HomePage({ loaderData }: Route.ComponentProps) {
+  const { t, locale } = useI18n()
   const { isAuthenticated } = useAuth()
+  const { specialties, popular } = loaderData
 
   return (
     <div className="space-y-10">
-      <section className="space-y-4 pt-4">
-        <h1 className="max-w-3xl font-display text-4xl tracking-tight sm:text-5xl">{t('home.title')}</h1>
-        <p className="max-w-2xl text-lg text-ink-2">{t('home.lead')}</p>
-        <ButtonLink to="/find" size="lg">
-          {t('home.findCta')}
-        </ButtonLink>
+      <section className="space-y-5 pt-2">
+        <div className="space-y-3">
+          <h1 className="max-w-3xl font-display text-4xl tracking-tight sm:text-5xl">{t('home.title')}</h1>
+          <p className="max-w-2xl text-lg text-ink-2">{t('home.lead')}</p>
+        </div>
+        <Card className="p-5 sm:p-6">
+          <SearchForm specialties={specialties} />
+        </Card>
       </section>
+
+      {popular.length > 0 && (
+        <section className="space-y-3">
+          <SectionTitle>{t('home.popular')}</SectionTitle>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {popular.map((s) => (
+              <li key={s.code}>
+                <Link
+                  to={`/find?service=${s.code}`}
+                  className="block h-full rounded-xl border border-line bg-surface-1 p-4 transition-colors hover:border-accent hover:bg-accent-soft/40"
+                >
+                  <span className="block font-medium text-ink-1">{specialtyName(s, locale)}</span>
+                  <span className="mt-1 line-clamp-2 block text-xs text-ink-2">{specialtyDescription(s, locale)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="space-y-3">

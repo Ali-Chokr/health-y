@@ -1,0 +1,42 @@
+name: Database CI
+
+# Applies every migration to a real Postgres (PGlite) and tests the access rules and
+# server functions. No Docker or Supabase project needed.
+on:
+  pull_request:
+    paths:
+      - 'server/**'
+      - '.github/workflows/server-ci.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'server/**'
+      - '.github/workflows/server-ci.yml'
+
+jobs:
+  database-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check synthetic seed is up to date
+        run: npm run seed:generate -- --check
+
+      - name: Test migrations, access rules and server functions
+        run: npm test

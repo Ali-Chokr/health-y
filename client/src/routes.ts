@@ -6,10 +6,18 @@ export default [
   layout('components/Layout.tsx', [
     // Public pages: rendered on the server for search engines and a fast first paint.
     index('pages/HomePage.tsx'),
+    route('find', 'pages/find/FindPage.tsx'),
+    route('providers/:id', 'pages/providers/ProviderPage.tsx'),
     route('auth', 'pages/AuthPage.tsx'),
 
-    // Account area: the guard sends visitors to /auth before anything renders.
-    layout('routes/require-auth.tsx', [route('me', 'pages/me/MeOverviewPage.tsx')]),
+    // Signed-in areas: the guard sends visitors to /auth before anything renders.
+    layout('routes/require-auth.tsx', [
+      route('me', 'pages/me/MeOverviewPage.tsx'),
+      route('admin', 'pages/admin/AdminLayout.tsx', [
+        index('routes/redirect.ts', { id: 'redirect-admin' }),
+        route('reports', 'pages/admin/AdminReportsPage.tsx'),
+      ]),
+    ]),
 
     route('dashboard', 'routes/redirect.ts', { id: 'redirect-dashboard' }),
     route('*', 'routes/not-found.tsx'),

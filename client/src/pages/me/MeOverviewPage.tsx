@@ -15,6 +15,7 @@ import { pageMeta } from '@/i18n/meta'
 import type { MessageKey } from '@/i18n/messages'
 import type { DoseLog, Prescription } from '@/types/database'
 import { zonedDateString, zonedDayRange } from '@/utils/time'
+import { formResult } from '@/utils/formResult'
 import { Button } from '@/components/ui/Button'
 import { Alert, Badge, Card, EmptyState, PageHeader, SectionTitle, type BadgeTone } from '@/components/ui/Card'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
@@ -46,21 +47,23 @@ export async function action({ request, url, context }: Route.ActionArgs) {
     const prescriptionId = String(form.get('prescription_id') ?? '')
     const status = form.get('status') === 'skipped' ? 'skipped' : 'taken'
     await logDose(supabase, user.id, prescriptionId, status)
-    return { ok: true as const }
+    return { intent: 'log-dose', ok: true } satisfies MeActionResult
   }
 
   if (intent === 'add-prescription') {
     const parsed = prescriptionInput.safeParse(Object.fromEntries(form))
     if (!parsed.success) {
       const fields = [...new Set(parsed.error.issues.map((issue) => String(issue.path[0])))]
-      return data({ ok: false as const, invalidFields: fields }, { status: 400 })
+      return data<MeActionResult>({ intent: 'add-prescription', ok: false, invalidFields: fields }, { status: 400 })
     }
     await createPrescription(supabase, user.id, parsed.data)
-    return { ok: true as const, added: true }
+    return { intent: 'add-prescription', ok: true } satisfies MeActionResult
   }
 
-  return data({ ok: false as const, invalidFields: [] as string[] }, { status: 400 })
+  return data<MeActionResult>({ intent: 'unknown', ok: false }, { status: 400 })
 }
+
+type MeActionResult = { intent: string; ok: boolean; invalidFields?: string[] }
 
 const DOSE_STATUS: Record<DoseLog['status'], { key: MessageKey; tone: BadgeTone }> = {
   taken: { key: 'me.dose.taken', tone: 'success' },
@@ -68,7 +71,7 @@ const DOSE_STATUS: Record<DoseLog['status'], { key: MessageKey; tone: BadgeTone 
   missed: { key: 'me.dose.missed', tone: 'error' },
 }
 
-export default function MeOverviewPage({ loaderData }: Route.ComponentProps) {
+export default function MeOverviewPage({ loaderData, actionData }: Route.ComponentProps) {
   const { t } = useI18n()
   const { user } = useAuth()
   const { prescriptions, todayLogs, medications, today } = loaderData
@@ -82,7 +85,7 @@ export default function MeOverviewPage({ loaderData }: Route.ComponentProps) {
           <SectionTitle>{t('me.prescriptions.title')}</SectionTitle>
         </div>
 
-        <AddPrescription medications={medications} today={today} />
+        <AddPrescription medications={medications} today={today} actionData={actionData} />
 
         {prescriptions.length === 0 ? (
           <EmptyState title={t('me.prescriptions.empty')} />
@@ -141,16 +144,25 @@ function PrescriptionItem({ prescription, todayLog }: { prescription: Prescripti
   )
 }
 
-function AddPrescription({ medications, today }: { medications: { id: string; name: string }[]; today: string }) {
+function AddPrescription({
+  medications,
+  today,
+  actionData,
+}: {
+  medications: { id: string; name: string }[]
+  today: string
+  actionData?: MeActionResult
+}) {
   const { t } = useI18n()
-  const fetcher = useFetcher<typeof action>()
-  const invalid = new Set(fetcher.data && 'invalidFields' in fetcher.data ? fetcher.data.invalidFields : [])
-  const added = fetcher.data && 'added' in fetcher.data
+  const fetcher = useFetcher<MeActionResult>()
+  const result = formResult(fetcher.data, actionData, 'add-prescription')
+  const invalid = new Set(result?.invalidFields ?? [])
+  const added = result?.ok === true
   const busy = fetcher.state !== 'idle'
   const err = (field: string) => (invalid.has(field) ? t('common.error.invalid') : null)
 
   return (
-    <details className="group rounded-xl border border-line bg-surface-1">
+    <details className="group rounded-xl border border-line bg-surface-1" open={result !== undefined}>
       <summary className={buttonClasses({ variant: 'outline', className: 'm-3 cursor-pointer list-none' })}>
         {t('me.prescriptions.add')}
       </summary>

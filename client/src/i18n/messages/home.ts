@@ -8,6 +8,7 @@ export const home = defineMessages({
     'home.lead':
       'Cliniques, professionnels et services de santé à Montréal : comparez la distance, le coût et les langues parlées, sans créer de compte.',
     'home.findCta': 'Trouver un soin',
+    'home.popular': 'Recherches fréquentes',
     'home.info.title': 'Vous ne savez pas qui consulter ?',
     'home.info.body': 'Nos fiches expliquent quel professionnel consulter selon votre situation.',
     'home.info.cta': "Voir l'info santé",
@@ -29,6 +30,7 @@ export const home = defineMessages({
     'home.lead':
       'Clinics, professionals and health services in Montréal: compare distance, cost and languages spoken, no account needed.',
     'home.findCta': 'Find care',
+    'home.popular': 'Popular searches',
     'home.info.title': 'Not sure who to see?',
     'home.info.body': 'Our guides explain which professional to see for your situation.',
     'home.info.cta': 'Browse health info',

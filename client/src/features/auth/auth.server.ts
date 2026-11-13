@@ -1,4 +1,4 @@
-import { createContext, redirect, type MiddlewareFunction, type RouterContextProvider } from 'react-router'
+import { createContext, data, redirect, type MiddlewareFunction, type RouterContextProvider } from 'react-router'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createSupabaseServerClient } from '@/utils/supabase.server'
 import type { AuthUser } from './AuthContext'
@@ -52,5 +52,22 @@ export function requireUser({ url, context }: { url: URL; context: Readonly<Rout
     const params = new URLSearchParams({ redirectTo: `${url.pathname}${url.search}` })
     throw redirect(`/auth?${params}`)
   }
+  return user
+}
+
+/**
+ * Like requireUser, but for the admin area. Non-admins get a plain 404 so the area's
+ * existence isn't advertised. Database functions re-check the role themselves.
+ */
+export async function requireAdmin(args: { url: URL; context: Readonly<RouterContextProvider> }): Promise<AuthUser> {
+  const user = requireUser(args)
+  const { data: role } = await args.context
+    .get(supabaseContext)
+    .from('user_roles')
+    .select('role')
+    .eq('user_id', user.id)
+    .eq('role', 'admin')
+    .maybeSingle()
+  if (!role) throw data(null, { status: 404 })
   return user
 }
