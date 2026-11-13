@@ -8,6 +8,10 @@ export default [
     index('pages/HomePage.tsx'),
     route('find', 'pages/find/FindPage.tsx'),
     route('providers/:id', 'pages/providers/ProviderPage.tsx'),
+    route('info', 'pages/info/InfoPage.tsx'),
+    route('info/professionals', 'pages/info/ProfessionalsPage.tsx'),
+    route('info/topics/:slug', 'pages/info/TopicPage.tsx'),
+    route('info/medications/:slug', 'pages/info/MedicationPage.tsx'),
     route('auth', 'pages/AuthPage.tsx'),
 
     // Signed-in areas: the guard sends visitors to /auth before anything renders.
