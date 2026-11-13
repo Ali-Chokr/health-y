@@ -1,23 +1,24 @@
-import { useAuth } from '@/hooks/useAuth'
-import { useNavigate } from 'react-router-dom'
-import { useEffect } from 'react'
+import { redirect } from 'react-router'
+import type { Route } from './+types/HomePage'
+import { userContext } from '@/features/auth/auth.server'
 import styles from './HomePage.module.css'
 import typography from '@/styles/typography.module.css'
 
+export const meta: Route.MetaFunction = () => [
+  { title: 'Health-y' },
+  {
+    name: 'description',
+    content: 'Track your prescriptions, stay on schedule, and take control of your health.',
+  },
+]
+
+export function loader({ context }: Route.LoaderArgs) {
+  // Signed-in users go straight to their dashboard.
+  if (context.get(userContext)) throw redirect('/dashboard')
+  return null
+}
+
 export default function HomePage() {
-  const { isAuthenticated, isLoading } = useAuth()
-  const navigate = useNavigate()
-
-  useEffect(() => {
-    if (!isLoading && isAuthenticated) {
-      navigate('/dashboard')
-    }
-  }, [isLoading, isAuthenticated, navigate])
-
-  if (isLoading) {
-    return <div className={styles.pageCenter}>Loading...</div>
-  }
-
   return (
     <div className={styles.pageCenter}>
       <section className={styles.heroPanel}>

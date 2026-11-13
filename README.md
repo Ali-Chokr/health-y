@@ -38,42 +38,66 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173 (Vite default) after the client starts.
+Open http://localhost:5173 after the client starts. Pages are rendered on the server, in development too.
+
+To run the production build locally:
+
+```bash
+npm run build
+npm run start   # http://localhost:3000 (set PORT to change it)
+```
+
+**Supabase Auth setting:** in Supabase → Authentication → URL Configuration, add `http://localhost:5173/auth/confirm` (and later `https://<your-domain>/auth/confirm`) to **Redirect URLs**. Sign-up confirmation emails link there.
 
 ## Scripts & Commands
 
 Run in `client/`:
 
-- `npm run dev` — start dev server
-- `npm run build` — production build
+- `npm run dev` — start the dev server (server rendering + hot reload)
+- `npm run build` — production build into `build/` (`build/client`: static files, `build/server`: the server)
+- `npm run start` — run the production build with Node
 - `npm run lint` — ESLint
 - `npm run test` — unit tests
-- `npm run type-check` — TypeScript checks
+- `npm run type-check` — generates route types, then runs TypeScript checks
 - `npm run smoke:supabase` — read-only supabase smoke test
 - `npm run smoke:supabase:full` — end-to-end smoke (local credentials required)
 
 ## Architecture Overview
 
-- Frontend: React + Vite + TypeScript, Tailwind CSS for utilities
-- Backend: Supabase (Postgres) with Auth and RLS policies
-- Edge Functions: Supabase Edge Functions for secure server-side logic
-- Future: pgvector for semantic matching and AI-driven features
+Three layers:
+
+1. **Presentation:** React + TypeScript with React Router in framework mode (on Vite), React Query, Tailwind CSS + CSS Modules.
+   - Every page is rendered on the server first (indexable by search engines, fast on slow phones), then becomes interactive in the browser.
+   - Account pages fetch their data in the browser with React Query.
+2. **Business logic:**
+   - Auth runs on the server. The Supabase session lives in cookies (`@supabase/ssr`). Middleware in `client/src/root.tsx` verifies it once per request. Sign-in, sign-up and sign-out are server actions.
+   - Anything involving more than one party (bookings, renewals, orders, consents) runs in server functions (Postgres functions or Edge Functions), never as direct table writes from the browser. See [server/supabase/README.md](server/supabase/README.md).
+3. **Data:** Supabase (Postgres) with Row Level Security on every table. Planned: PostGIS for distance search, pgvector for the search assistant.
 
 See `healthyplan.md` for the full product and architecture roadmap.
 
 ## Folder Structure
 
 - `client/` — React application
-- `server/` — Supabase migrations, Edge Functions, seeds
-- `client/scripts/` — helper scripts (smoke checks, CI helpers)
+  - `src/root.tsx` — the HTML document, app providers, auth middleware
+  - `src/routes.ts` — every URL the app answers
+  - `src/pages/` — page route modules (UI, plus their `loader`/`action`)
+  - `src/routes/` — route modules without their own UI (account guard, auth endpoints, 404)
+  - `src/features/` — feature code (auth, prescriptions, dose logs, medications)
+  - `*.server.ts` — server-only code; never sent to the browser
+  - `scripts/` — helper scripts (smoke checks, CI helpers)
+- `server/` — Supabase migrations and seeds
 
 ## Environment Variables
 
-Do NOT commit secrets. Common env vars used locally:
+Do NOT commit secrets. Env vars used locally (`client/.env.local`, see `client/.env.example`):
 
-- `SUPABASE_URL` — Supabase project URL
-- `SUPABASE_ANON_KEY` — Supabase anon/public key
+- `VITE_SUPABASE_URL` — Supabase project URL
+- `VITE_SUPABASE_ANON_KEY` — Supabase anon/public key
 - `SMOKE_EMAIL` / `SMOKE_PASSWORD` — local creds for smoke tests (keep private)
+- `PORT` — port for `npm run start` (default 3000)
+
+`VITE_` variables are public values built into the app, so they must be set when you run `npm run build`.
 
 ## Database & Migrations
 
@@ -85,8 +109,9 @@ Current schema highlights:
 - `medications` — public reference data used by the medication picker
 - `prescriptions` — user-specific medication schedules
 - `dose_logs` — adherence records for taken / missed / skipped doses
+- `audit_log` — append-only record of sensitive actions, written only by server functions
 
-The initial schema also enables RLS on every table and creates an idempotent trigger that inserts or updates a `profiles` row when a user signs up.
+The initial schema also enables RLS on every table and creates an idempotent trigger that inserts or updates a `profiles` row when a user signs up. Migration `002` adds the `private` schema and the audit log for server functions. It also hardens 001: profile emails can no longer be changed from the API, and dose logs must point at the user's own prescription.
 
 Typical local workflow:
 
@@ -96,7 +121,7 @@ supabase db reset
 supabase db push
 ```
 
-If you are using direct SQL instead of the Supabase CLI, apply `server/supabase/migrations/001_initial_schema.sql` first, then seed data from `server/supabase/seeds/seed.sql`.
+If you are using direct SQL instead of the Supabase CLI, apply the files in `server/supabase/migrations/` in order (`001`, then `002`), then seed data from `server/supabase/seeds/seed.sql`.
 
 Recommended checks when changing schema:
 
@@ -131,6 +156,11 @@ Recommended checks when changing schema:
 
 - Re-check Supabase credentials and confirm the profile trigger exists in `server/supabase/migrations/001_initial_schema.sql`.
 - Make sure the schema has been reset or pushed after migration changes.
+
+**On Windows, every test fails with `Cannot read properties of undefined (reading 'config')`.**
+
+- Your terminal's path starts with a lowercase drive letter (`d:\Projects\...`). Vitest then loads itself twice, once from `d:` and once from `D:`.
+- Open the terminal at `D:\Projects\health-y\client` (uppercase), e.g. `cd D:\Projects\health-y\client`, and run `npm run test` again. CI on Linux isn't affected.
 
 **`npm run test -- --ci` does not work locally.**
 

@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { supabase } from '@/utils/supabase'
+import { getSupabaseBrowserClient } from '@/utils/supabase'
 import type { Medication } from '@/types/database'
 
 export function useMedications() {
   return useQuery({
     queryKey: ['medications'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await getSupabaseBrowserClient()
         .from('medications')
         .select('*')
         .order('name')

@@ -21,12 +21,12 @@
 
 ## Script reference
 
-- npm run dev: start local Vite server
+- npm run dev: start the local dev server (server-rendered, hot reload)
 - npm run lint: run ESLint checks
 - npm run type-check: run TypeScript checks
 - npm run test: run Vitest test suite
 - npm run build: generate production build
-- npm run preview: preview built app
+- npm run start: run the production build (after npm run build) on http://localhost:3000
 
 ## Troubleshooting
 

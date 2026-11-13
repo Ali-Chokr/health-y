@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '@/utils/supabase'
+import { getSupabaseBrowserClient } from '@/utils/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { Prescription, CreatePrescriptionInput } from '@/types/database'
 
@@ -13,7 +13,7 @@ export function usePrescriptions() {
     queryFn: async () => {
       if (!user) return []
 
-      const { data, error } = await supabase
+      const { data, error } = await getSupabaseBrowserClient()
         .from('prescriptions')
         .select('*')
         .eq('user_id', user.id)
@@ -35,7 +35,7 @@ export function useCreatePrescription() {
     mutationFn: async (input: CreatePrescriptionInput) => {
       if (!user) throw new Error('User not authenticated')
 
-      const { data, error } = await supabase
+      const { data, error } = await getSupabaseBrowserClient()
         .from('prescriptions')
         .insert({
           ...input,
@@ -61,7 +61,7 @@ export function useUpdatePrescription() {
     mutationFn: async ({ id, ...updates }: Partial<Prescription> & { id: string }) => {
       if (!user) throw new Error('User not authenticated')
 
-      const { data, error } = await supabase
+      const { data, error } = await getSupabaseBrowserClient()
         .from('prescriptions')
         .update(updates)
         .eq('id', id)
@@ -86,7 +86,7 @@ export function useDeletePrescription() {
     mutationFn: async (id: string) => {
       if (!user) throw new Error('User not authenticated')
 
-      const { error } = await supabase
+      const { error } = await getSupabaseBrowserClient()
         .from('prescriptions')
         .delete()
         .eq('id', id)

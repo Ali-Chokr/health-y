@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '@/utils/supabase'
+import { getSupabaseBrowserClient } from '@/utils/supabase'
 import { useAuth } from '@/hooks/useAuth'
 import type { DoseLog, CreateDoseLogInput } from '@/types/database'
 
@@ -14,7 +14,7 @@ export function useDoseLogsForPrescription(prescriptionId: string) {
     queryFn: async () => {
       if (!user) return []
 
-      const { data, error } = await supabase
+      const { data, error } = await getSupabaseBrowserClient()
         .from('dose_logs')
         .select('*')
         .eq('prescription_id', prescriptionId)
@@ -36,7 +36,7 @@ export function useCreateDoseLog() {
     mutationFn: async (input: CreateDoseLogInput) => {
       if (!user) throw new Error('User not authenticated')
 
-      const { data, error } = await supabase
+      const { data, error } = await getSupabaseBrowserClient()
         .from('dose_logs')
         .insert({
           ...input,

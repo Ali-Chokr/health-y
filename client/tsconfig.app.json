@@ -8,6 +8,8 @@
     "paths": {
       "@/*": ["./src/*"]
     },
+    /* Lets route modules import their generated types from "./+types/<file>" */
+    "rootDirs": [".", "./.react-router/types"],
     "skipLibCheck": true,
 
     /* Bundler mode */
@@ -26,5 +28,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src"]
+  "include": ["src", ".react-router/types/**/*"]
 }

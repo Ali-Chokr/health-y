@@ -1,10 +1,13 @@
 import { createContext } from 'react'
-import type { User, Session } from '@supabase/supabase-js'
+
+/** The signed-in user, as verified on the server. */
+export type AuthUser = {
+  id: string
+  email: string | null
+}
 
 export type AuthContextType = {
-  user: User | null
-  session: Session | null
-  isLoading: boolean
+  user: AuthUser | null
   isAuthenticated: boolean
 }
 

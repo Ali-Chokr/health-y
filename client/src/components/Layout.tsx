@@ -1,4 +1,4 @@
-import { Link, Outlet } from 'react-router-dom'
+import { Link, Outlet } from 'react-router'
 import { useAuth } from '@/hooks/useAuth'
 import styles from './Layout.module.css'
 

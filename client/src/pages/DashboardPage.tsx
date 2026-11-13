@@ -1,49 +1,32 @@
+import { Form } from 'react-router'
+import type { Route } from './+types/DashboardPage'
 import { useAuth } from '@/hooks/useAuth'
-import { useNavigate } from 'react-router-dom'
-import { useEffect } from 'react'
-import { supabase } from '@/utils/supabase'
 import { usePrescriptions } from '@/hooks/useDatabase'
 import { AddPrescriptionForm } from '@/features/prescriptions/AddPrescriptionForm'
 import { PrescriptionCard } from '@/features/prescriptions/PrescriptionCard'
 import styles from './DashboardPage.module.css'
-import layout from '@/components/Layout.module.css'
 import primitives from '@/styles/primitives.module.css'
 import typography from '@/styles/typography.module.css'
 
+export const meta: Route.MetaFunction = () => [{ title: 'Dashboard · Health-y' }]
+
+// Only signed-in users get here: routes/require-auth.tsx guards this page.
 export default function DashboardPage() {
-  const { isAuthenticated, isLoading, user } = useAuth()
-  const navigate = useNavigate()
+  const { user } = useAuth()
   const { data: prescriptions = [], isLoading: isPrescriptionsLoading, error } = usePrescriptions()
-
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      navigate('/auth')
-    }
-  }, [isLoading, isAuthenticated, navigate])
-
-  const handleSignOut = async () => {
-    await supabase.auth.signOut()
-    navigate('/')
-  }
-
-  if (isLoading) {
-    return <div className={layout.pageCenter}>Loading...</div>
-  }
-
-  if (!isAuthenticated || !user) {
-    return null
-  }
 
   return (
     <div className={styles.dashboardContainer}>
       <section className={styles.dashboardHeader}>
-        <h1 className={typography.h1}>Welcome, {user.email}</h1>
-        <button
-          className="inline-flex items-center px-4 py-2 rounded-md font-medium text-sm transition-colors bg-[var(--surface-2)] text-[var(--ink-1)] hover:bg-[#ddd5cc]"
-          onClick={handleSignOut}
-        >
-          Sign out
-        </button>
+        <h1 className={typography.h1}>Welcome{user?.email ? `, ${user.email}` : ''}</h1>
+        <Form method="post" action="/auth/sign-out">
+          <button
+            type="submit"
+            className="inline-flex items-center px-4 py-2 rounded-md font-medium text-sm transition-colors bg-[var(--surface-2)] text-[var(--ink-1)] hover:bg-[#ddd5cc]"
+          >
+            Sign out
+          </button>
+        </Form>
       </section>
 
       <section className={styles.dashboardPrescriptions}>
