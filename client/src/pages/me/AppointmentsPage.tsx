@@ -2,6 +2,7 @@ import { Form, Link, useSearchParams } from 'react-router'
 import type { Route } from './+types/AppointmentsPage'
 import { requireUser, supabaseContext } from '@/features/auth/auth.server'
 import { cancelAppointment, listMyAppointments, type AppointmentStatus, type MyAppointment } from '@/features/booking/booking.server'
+import { groupAppointments } from '@/features/booking/appointments'
 import { useI18n } from '@/i18n/context'
 import { pageMeta } from '@/i18n/meta'
 import type { MessageKey } from '@/i18n/messages'
@@ -36,19 +37,32 @@ const TONE: Record<AppointmentStatus, BadgeTone> = {
 export default function AppointmentsPage({ loaderData, actionData }: Route.ComponentProps) {
   const { t } = useI18n()
   const [searchParams] = useSearchParams()
-  const { appointments, now } = loaderData
-  const isUpcoming = (a: MyAppointment) => (a.slot?.starts_at ?? '') >= now && (a.status === 'requested' || a.status === 'confirmed')
-  const upcoming = appointments.filter(isUpcoming).sort((a, b) => (a.slot!.starts_at < b.slot!.starts_at ? -1 : 1))
-  const past = appointments.filter((a) => !isUpcoming(a))
+  const { pending, upcoming, past } = groupAppointments(loaderData.appointments, loaderData.now)
 
   return (
     <div className="space-y-6">
       {searchParams.get('booked') === '1' && <Alert tone="success">{t('booking.booked')}</Alert>}
       {actionData?.cancelled && <Alert tone="success">{t('me.appointments.cancelled')}</Alert>}
 
+      {pending.length > 0 && (
+        <section className="space-y-3">
+          <div className="space-y-1">
+            <SectionTitle>{t('me.appointments.pending')}</SectionTitle>
+            <p className="text-sm text-ink-2">{t('me.appointments.pendingHint')}</p>
+          </div>
+          <ul className="space-y-3">
+            {pending.map((a) => (
+              <AppointmentItem key={a.id} appointment={a} cancellable />
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="space-y-3">
         <SectionTitle>{t('me.appointments.upcoming')}</SectionTitle>
-        {upcoming.length === 0 ? (
+        {upcoming.length === 0 && pending.length > 0 ? (
+          <p className="text-sm text-ink-3">{t('me.appointments.noneConfirmed')}</p>
+        ) : upcoming.length === 0 ? (
           <EmptyState title={t('me.appointments.empty')}>
             <p>{t('me.appointments.emptyHint')}</p>
             <ButtonLink to="/find?bookable=1" variant="outline" size="sm" className="mt-3">
@@ -90,6 +104,7 @@ function AppointmentItem({ appointment: a, cancellable = false }: { appointment:
           </Link>
         )}
         {a.provider && <p className="text-sm text-ink-2">{a.provider.address}</p>}
+        {a.reason && <p className="text-sm text-ink-2">{t('me.appointments.reason', { reason: a.reason })}</p>}
         {a.provider_note && <p className="text-sm italic text-ink-2">« {a.provider_note} »</p>}
       </div>
       <div className="flex flex-col items-end gap-2">

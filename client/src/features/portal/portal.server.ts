@@ -127,7 +127,14 @@ export async function updateListing(supabase: SupabaseClient, providerId: string
 export async function updateService(
   supabase: SupabaseClient,
   providerId: string,
-  input: { specialtyCode: string; accepting: boolean | null; priceFromCents: number | null; waitDays: number | null },
+  input: {
+    specialtyCode: string
+    accepting: boolean | null
+    priceFromCents: number | null
+    waitDays: number | null
+    descriptionFr: string
+    descriptionEn: string
+  },
 ) {
   const { error } = await supabase.rpc('portal_update_service', {
     p_provider_id: providerId,
@@ -135,6 +142,8 @@ export async function updateService(
     p_accepting_new_patients: input.accepting,
     p_price_from_cents: input.priceFromCents,
     p_wait_days: input.waitDays,
+    p_description_fr: input.descriptionFr,
+    p_description_en: input.descriptionEn,
   })
   if (error) throw error
 }

@@ -38,12 +38,50 @@ export const prescriptionInput = z
 
 export type PrescriptionInput = z.infer<typeof prescriptionInput>
 
-/** FormData → plain object for prescriptionInput (several `dose_times` fields, empty ones dropped). */
-export function prescriptionFormValues(form: FormData) {
-  return {
-    ...Object.fromEntries(form),
-    dose_times: form.getAll('dose_times').filter((value): value is string => typeof value === 'string' && value !== ''),
+/** The moments the form offers as checkboxes, each with an adjustable time. */
+export const DOSE_MOMENTS = [
+  { id: 'morning', time: '08:00' },
+  { id: 'noon', time: '12:00' },
+  { id: 'evening', time: '18:00' },
+  { id: 'bedtime', time: '22:00' },
+] as const
+export type DoseMoment = (typeof DOSE_MOMENTS)[number]['id']
+/** Times that fit none of the moments (a second morning dose, say). */
+export const EXTRA_DOSE_TIMES = MAX_DOSE_TIMES - DOSE_MOMENTS.length
+
+/** Which moment of the day a time ('HH:MM') belongs to. */
+export function momentOf(time: string): DoseMoment {
+  if (time >= '04:00' && time < '11:00') return 'morning'
+  if (time >= '11:00' && time < '15:00') return 'noon'
+  if (time >= '15:00' && time < '21:00') return 'evening'
+  return 'bedtime'
+}
+
+/** Saved times → one per moment, and the rest as extra times. */
+export function splitDoseTimes(times: string[]): { moments: Partial<Record<DoseMoment, string>>; extra: string[] } {
+  const moments: Partial<Record<DoseMoment, string>> = {}
+  const extra: string[] = []
+  for (const time of [...times].map(shortTime).sort()) {
+    const moment = momentOf(time)
+    if (moments[moment] === undefined) moments[moment] = time
+    else extra.push(time)
   }
+  return { moments, extra }
+}
+
+/**
+ * FormData → plain object for prescriptionInput. Dose times come from the ticked moments
+ * (`moment` + `time_<moment>`, falling back to the moment's usual time) and any extra
+ * `dose_times` fields; empty ones are dropped.
+ */
+export function prescriptionFormValues(form: FormData) {
+  const ticked = new Set(form.getAll('moment'))
+  const fromMoments = DOSE_MOMENTS.filter((m) => ticked.has(m.id)).map((m) => {
+    const time = form.get(`time_${m.id}`)
+    return typeof time === 'string' && time !== '' ? time : m.time
+  })
+  const extra = form.getAll('dose_times').filter((value): value is string => typeof value === 'string' && value !== '')
+  return { ...Object.fromEntries(form), dose_times: [...fromMoments, ...extra] }
 }
 
 /** The fields that failed validation, for highlighting. */

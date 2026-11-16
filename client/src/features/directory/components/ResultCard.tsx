@@ -6,7 +6,8 @@ import { linkClasses } from '@/components/ui/styles'
 import { languageNames, type SearchResult } from '../directory'
 import { CoverageBadge } from './CoverageBadge'
 
-export function ResultCard({ result }: { result: SearchResult }) {
+/** `service`: the kind of care searched for, opened on the provider's page. */
+export function ResultCard({ result, service }: { result: SearchResult; service?: string }) {
   const { t, km, intlLocale } = useI18n()
 
   return (
@@ -14,7 +15,7 @@ export function ResultCard({ result }: { result: SearchResult }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-lg leading-snug">
-            <Link to={`/providers/${result.id}`} className="hover:text-accent-strong hover:underline">
+            <Link to={service ? `/providers/${result.id}?${new URLSearchParams({ service })}` : `/providers/${result.id}`} className="hover:text-accent-strong hover:underline">
               {result.name}
             </Link>
           </h2>

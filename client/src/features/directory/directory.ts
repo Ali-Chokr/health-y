@@ -93,6 +93,12 @@ export type ProviderService = {
   accepting_new_patients: boolean | null
   price_from_cents: number | null
   wait_days: number | null
+  /** What this place says about the service (partners write it in the portal). */
+  description_fr: string | null
+  description_en: string | null
+  /** What this kind of care is, in general. */
+  specialty_description_fr: string
+  specialty_description_en: string
 }
 
 export type OpeningHours = { weekday: number; opens: string; closes: string }

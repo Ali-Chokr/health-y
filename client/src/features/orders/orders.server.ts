@@ -145,3 +145,41 @@ export async function getConfirmationState(supabase: SupabaseClient, userId: str
     prescriber: (prescriber.data as Named) ?? null,
   }
 }
+
+export type ConfirmationStatus =
+  | { state: 'confirmed'; provider: { id: string; name: string } }
+  | { state: 'pending'; provider: { id: string; name: string } }
+  | { state: 'none' }
+
+/** Where each prescription stands with the clinics, for the medication list (two queries in all). */
+export async function listConfirmationStatus(
+  supabase: SupabaseClient,
+  prescriptions: { id: string; source: string; prescriber_provider_id: string | null }[],
+): Promise<Record<string, ConfirmationStatus>> {
+  const status: Record<string, ConfirmationStatus> = Object.fromEntries(prescriptions.map((p) => [p.id, { state: 'none' }]))
+  if (prescriptions.length === 0) return status
+
+  const prescriberIds = [
+    ...new Set(prescriptions.filter((p) => p.source === 'partner_confirmed' && p.prescriber_provider_id).map((p) => p.prescriber_provider_id!)),
+  ]
+  const [pending, prescribers] = await Promise.all([
+    supabase
+      .from('prescription_confirmations')
+      .select('prescription_id, provider:providers(id, name)')
+      .eq('status', 'pending')
+      .in('prescription_id', prescriptions.map((p) => p.id)),
+    prescriberIds.length ? supabase.from('providers').select('id, name').in('id', prescriberIds) : Promise.resolve({ data: [], error: null }),
+  ])
+  if (pending.error) throw pending.error
+  if (prescribers.error) throw prescribers.error
+
+  const names = new Map((prescribers.data as { id: string; name: string }[]).map((p) => [p.id, p]))
+  for (const p of prescriptions) {
+    const prescriber = p.source === 'partner_confirmed' && p.prescriber_provider_id ? names.get(p.prescriber_provider_id) : undefined
+    if (prescriber) status[p.id] = { state: 'confirmed', provider: prescriber }
+  }
+  for (const row of pending.data as unknown as { prescription_id: string; provider: { id: string; name: string } | null }[]) {
+    if (row.provider && status[row.prescription_id]?.state === 'none') status[row.prescription_id] = { state: 'pending', provider: row.provider }
+  }
+  return status
+}

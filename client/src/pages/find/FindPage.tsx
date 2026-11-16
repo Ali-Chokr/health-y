@@ -83,7 +83,7 @@ export default function FindPage({ loaderData }: Route.ComponentProps) {
           ) : (
             <ul className="space-y-3">
               {results.map((result) => (
-                <ResultCard key={result.id} result={result} />
+                <ResultCard key={result.id} result={result} service={service?.code} />
               ))}
             </ul>
           )}

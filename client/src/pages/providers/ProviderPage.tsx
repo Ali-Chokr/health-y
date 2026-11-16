@@ -1,4 +1,4 @@
-import { data, Form, Link, useFetcher } from 'react-router'
+import { data, Form, Link, useFetcher, useSearchParams } from 'react-router'
 import type { Route } from './+types/ProviderPage'
 import { requireUser, supabaseContext, userContext } from '@/features/auth/auth.server'
 import { getProviderDetail, submitListingReport } from '@/features/directory/directory.server'
@@ -7,8 +7,10 @@ import { listOpenSlots, type Slot } from '@/features/booking/booking.server'
 import {
   REPORT_KINDS,
   languageNames,
+  specialtyDescription,
   specialtyName,
   type OpeningHours,
+  type ProviderService,
   type ReportKind,
 } from '@/features/directory/directory'
 import { CLIC_SANTE_SERVICES, OFFICIAL_LINKS, RVSQ_SERVICES } from '@/features/directory/official'
@@ -23,7 +25,7 @@ import { zonedDateString, zonedParts } from '@/utils/time'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Alert, Badge, Card, SectionTitle } from '@/components/ui/Card'
 import { Field, Select, Textarea } from '@/components/ui/Field'
-import { linkClasses } from '@/components/ui/styles'
+import { buttonClasses, linkClasses } from '@/components/ui/styles'
 
 export async function loader({ params, context }: Route.LoaderArgs) {
   const supabase = context.get(supabaseContext)
@@ -79,8 +81,11 @@ export async function action({ request, params, url, context }: Route.ActionArgs
 const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0]
 
 export default function ProviderPage({ loaderData, actionData }: Route.ComponentProps) {
-  const { t, tp, date, number, locale, intlLocale } = useI18n()
+  const { t, date, locale, intlLocale } = useI18n()
+  const [searchParams] = useSearchParams()
   const { provider, services, hours, open_now: openNow, todayWeekday, saved, slots } = loaderData
+  // Coming from a search for one kind of care: open that service.
+  const openService = searchParams.get('service')
   const serviceCodes = new Set(services.map((s) => s.code))
   const todayHours = hours.filter((h) => h.weekday === todayWeekday)
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${provider.latitude},${provider.longitude}`
@@ -122,33 +127,19 @@ export default function ProviderPage({ loaderData, actionData }: Route.Component
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="space-y-6">
           <Card className="space-y-4">
-            <SectionTitle>{t('provider.services')}</SectionTitle>
+            <div className="space-y-1">
+              <SectionTitle>{t('provider.services')}</SectionTitle>
+              <p className="text-sm text-ink-3">{t('provider.services.hint')}</p>
+            </div>
             <ul className="divide-y divide-line">
               {services.map((service) => (
-                <li key={service.code} className="space-y-1.5 py-3 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Link to={`/find?service=${service.code}`} className="font-medium hover:underline">
-                      {specialtyName(service, locale)}
-                    </Link>
-                    <CoverageBadge coverage={service.coverage} />
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2">
-                    {service.accepting_new_patients !== null && (
-                      <span className={service.accepting_new_patients ? 'text-green-800' : ''}>
-                        {t(service.accepting_new_patients ? 'provider.services.accepting' : 'provider.services.notAccepting')}
-                      </span>
-                    )}
-                    {service.price_from_cents !== null && (
-                      <span>
-                        {t('provider.services.priceFrom', {
-                          price: number(service.price_from_cents / 100, { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 }),
-                        })}
-                      </span>
-                    )}
-                    {service.wait_days !== null && <span>{tp('provider.services.wait', service.wait_days)}</span>}
-                    {service.requires_referral && <span className="text-ink-3">{t('provider.services.referral')}</span>}
-                  </div>
-                </li>
+                <ServiceItem
+                  key={service.code}
+                  service={service}
+                  providerName={provider.name}
+                  open={openService === service.code}
+                  bookable={slots.some((slot) => slot.specialty_code === service.code)}
+                />
               ))}
             </ul>
           </Card>
@@ -249,6 +240,81 @@ export default function ProviderPage({ loaderData, actionData }: Route.Component
   )
 }
 
+/**
+ * One service: the facts at a glance, and once opened, what this place says about it, what this
+ * kind of care is, and where to go next. A <details> element, so it also works without JavaScript.
+ */
+function ServiceItem({ service, providerName, open, bookable }: { service: ProviderService; providerName: string; open: boolean; bookable: boolean }) {
+  const { t, tp, number, locale } = useI18n()
+  const name = specialtyName(service, locale)
+  const own = locale === 'fr' ? service.description_fr : service.description_en
+  const general = specialtyDescription({ description_fr: service.specialty_description_fr ?? '', description_en: service.specialty_description_en ?? '' }, locale)
+  const official = RVSQ_SERVICES.has(service.code) ? 'rvsq' : CLIC_SANTE_SERVICES.has(service.code) ? 'clicSante' : null
+
+  return (
+    <li id={`service-${service.code}`} className="py-3 first:pt-0 last:pb-0">
+      <details open={open} className="group">
+        <summary className="cursor-pointer list-none space-y-1.5 rounded-md [&::-webkit-details-marker]:hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-2 font-medium group-hover:underline">
+              <span aria-hidden="true" className="inline-block text-ink-3 transition-transform group-open:rotate-90">
+                ›
+              </span>
+              {name}
+            </span>
+            <CoverageBadge coverage={service.coverage} />
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 pl-5 text-sm text-ink-2">
+            {service.accepting_new_patients !== null && (
+              <span className={service.accepting_new_patients ? 'text-green-800' : ''}>
+                {t(service.accepting_new_patients ? 'provider.services.accepting' : 'provider.services.notAccepting')}
+              </span>
+            )}
+            {service.price_from_cents !== null && (
+              <span>
+                {t('provider.services.priceFrom', {
+                  price: number(service.price_from_cents / 100, { style: 'currency', currency: 'CAD', maximumFractionDigits: 0 }),
+                })}
+              </span>
+            )}
+            {service.wait_days !== null && <span>{tp('provider.services.wait', service.wait_days)}</span>}
+            {service.requires_referral && <span className="text-ink-3">{t('provider.services.referral')}</span>}
+          </div>
+        </summary>
+
+        <div className="mt-3 ml-5 space-y-3 rounded-lg bg-surface-2 p-4 text-sm">
+          <div className="space-y-1">
+            <h3 className="font-semibold">{t('provider.service.here', { provider: providerName })}</h3>
+            <p className={own ? 'text-ink-1' : 'text-ink-3'}>{own ?? t('provider.service.noDescription')}</p>
+          </div>
+          {general && (
+            <div className="space-y-1">
+              <h3 className="font-semibold">{t('provider.service.whatIsIt', { service: name })}</h3>
+              <p className="text-ink-2">{general}</p>
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
+            {bookable && (
+              // A plain anchor: it only scrolls to the times further down the page.
+              <a href="#online-booking" className={buttonClasses({ size: 'sm' })}>
+                {t('provider.service.book')}
+              </a>
+            )}
+            {official && (
+              <a href={OFFICIAL_LINKS[official]} target="_blank" rel="noreferrer" className={linkClasses}>
+                {t(official === 'rvsq' ? 'provider.booking.rvsq' : 'provider.booking.clicsante')} ↗
+              </a>
+            )}
+            <Link to={`/find?${new URLSearchParams({ service: service.code })}`} className={linkClasses}>
+              {t('provider.service.elsewhere')} →
+            </Link>
+          </div>
+        </div>
+      </details>
+    </li>
+  )
+}
+
 /** Next open times, grouped by day; each opens the booking confirmation page. */
 function OnlineBooking({ providerId, slots }: { providerId: string; slots: Slot[] }) {
   const { t, date, time } = useI18n()
@@ -260,7 +326,7 @@ function OnlineBooking({ providerId, slots }: { providerId: string; slots: Slot[
   }
 
   return (
-    <Card className="space-y-3 border-accent/40 text-sm">
+    <Card id="online-booking" className="scroll-mt-24 space-y-3 border-accent/40 text-sm">
       <h2 className="font-semibold">{t('booking.title')}</h2>
       {days.size === 0 ? (
         <p className="text-ink-2">{t('booking.none')}</p>

@@ -186,6 +186,72 @@ const HOSPITAL_BOROUGHS = ['ville-marie', 'ville-marie', 'cote-des-neiges-notre-
 const PARTNER_KINDS = new Set(['physio', 'dental', 'medicalClinic', 'psychology', 'optometry', 'pharmacy'])
 const PRICE_FROM = { physiotherapy: [9000, 12000], psychology: [11000, 15000], dentistry: [8000, 12000], optometry: [8500, 11000], chiropractic: [6500, 9000] }
 
+// What a partner says about each of its services ([French, English], one picked per place).
+// Chosen from the place's position, not the random generator, so the rest of the data doesn't change.
+const SERVICE_TEXT = {
+  physiotherapy: [
+    ['Évaluation complète de 60 minutes, puis séances de 30 à 45 minutes : douleurs au dos et au cou, blessures sportives, rééducation après une chirurgie. Exercices à faire à la maison.',
+      'A full 60-minute assessment, then 30- to 45-minute sessions: back and neck pain, sports injuries, rehabilitation after surgery. Exercises to do at home.'],
+    ['Physiothérapie pour les entorses, les tendinites et les maux de dos, et rééducation après une fracture ou une opération. Reçus pour les assurances remis sur place.',
+      'Physiotherapy for sprains, tendinitis and back pain, and rehabilitation after a fracture or an operation. Receipts for your insurance on site.'],
+  ],
+  occupational_therapy: [
+    ['Ergothérapie pour reprendre vos activités après une blessure : retour au travail, aménagement du poste, conseils pour la maison.',
+      'Occupational therapy to get back to your activities after an injury: return to work, workstation set-up, advice for home.'],
+  ],
+  chiropractic: [
+    ['Chiropratique pour les douleurs au dos et au cou et les maux de tête liés à la posture. La première visite comprend un examen et un plan de traitement.',
+      'Chiropractic care for back and neck pain and posture-related headaches. The first visit includes an examination and a treatment plan.'],
+  ],
+  dentistry: [
+    ['Examens, nettoyages, plombages et urgences dentaires. Les enfants sont les bienvenus ; certains soins des moins de 10 ans sont couverts par la RAMQ.',
+      'Check-ups, cleanings, fillings and dental emergencies. Children welcome; some care for children under 10 is covered by the RAMQ.'],
+    ["Dentisterie générale, avec des urgences le jour même quand c'est possible. Pour une urgence, appelez le matin.",
+      'General dentistry, with same-day emergencies when possible. For an emergency, call in the morning.'],
+  ],
+  family_medicine: [
+    ['Suivi par un médecin de famille pour les patients inscrits : bilans de santé, maladies chroniques, renouvellements. Inscription selon les places disponibles.',
+      'Ongoing care from a family doctor for registered patients: check-ups, chronic conditions, renewals. Registration depending on availability.'],
+  ],
+  walk_in: [
+    ['Consultations sans rendez-vous pour ce qui ne peut pas attendre : infections, petites blessures, fièvre. Arrivez tôt, les places partent vite.',
+      "Walk-in visits for what can't wait: infections, minor injuries, fever. Come early, spots go fast."],
+  ],
+  dermatology: [
+    ["Consultations pour l'acné, l'eczéma, le psoriasis et l'examen des grains de beauté. Une référence peut être demandée.",
+      'Visits for acne, eczema, psoriasis and mole checks. A referral may be asked for.'],
+  ],
+  psychology: [
+    ["Psychothérapie individuelle pour l'anxiété, la dépression, le stress et le deuil. Séances de 50 minutes, en personne ou en vidéo.",
+      'Individual psychotherapy for anxiety, depression, stress and grief. 50-minute sessions, in person or by video.'],
+    ["Psychologues pour adultes et adolescents : anxiété, épuisement, difficultés relationnelles. Un premier appel gratuit de 15 minutes pour voir si c'est le bon choix.",
+      "Psychologists for adults and teenagers: anxiety, burnout, relationship difficulties. A free 15-minute first call to see if it's a good fit."],
+  ],
+  speech_therapy: [
+    ['Orthophonie pour les enfants et les adultes : retard de langage, bégaiement, difficultés de lecture.',
+      'Speech therapy for children and adults: language delays, stuttering, reading difficulties.'],
+  ],
+  optometry: [
+    ["Examen de la vue complet, lunettes et lentilles cornéennes. L'examen est couvert par la RAMQ pour les moins de 18 ans et les 65 ans et plus.",
+      'Complete eye exams, glasses and contact lenses. The exam is covered by the RAMQ for people under 18 and 65 and over.'],
+  ],
+  pharmacy: [
+    ["Exécution et renouvellement d'ordonnances, conseils du pharmacien et pilulier préparé sur demande.",
+      'Prescriptions filled and renewed, advice from the pharmacist, and pill organisers prepared on request.'],
+  ],
+  vaccination: [
+    ['Vaccins contre la grippe et la COVID-19, et vaccins du voyageur, avec ou sans rendez-vous selon la saison.',
+      'Flu and COVID-19 vaccines, and travel vaccines, with or without an appointment depending on the season.'],
+  ],
+}
+
+function serviceText(provider, position, code) {
+  const choices = provider.isPartner ? SERVICE_TEXT[code] : undefined
+  if (!choices) return [null, null]
+  const [fr, en] = choices[position % choices.length]
+  return provider.offersDelivery && code === 'pharmacy' ? [`${fr} Livraison à domicile.`, `${en} Home delivery.`] : [fr, en]
+}
+
 function shortName(name) {
   return name.split('–')[0].replace(/^(Le |La |L')/, '').trim()
 }
@@ -260,7 +326,7 @@ function directorySql() {
     '-- Synthetic (fictional) Montréal health directory for development and demos.',
     '-- Generated by server/supabase/seeds/generate-synthetic.mjs — do not edit by hand.',
     "-- Remove it all with: delete from public.providers where source = 'synthetic';",
-    '-- Requires migrations 003 and 004.',
+    '-- Requires migrations 003, 004 and 010.',
     '',
     "delete from public.providers where source = 'synthetic';",
     '',
@@ -272,13 +338,16 @@ function directorySql() {
       )
       .join(',\n') + ';',
     '',
-    'insert into public.provider_services (provider_id, specialty_code, coverage, accepting_new_patients, price_from_cents, wait_days) values',
+    'insert into public.provider_services (provider_id, specialty_code, coverage, accepting_new_patients, price_from_cents, wait_days, description_fr, description_en) values',
     providers
-      .flatMap((p) => {
+      .flatMap((p, position) => {
         const seen = new Set()
         return p.services
           .filter((s) => !seen.has(s.code) && seen.add(s.code))
-          .map((s) => `  (${q(p.id)}, ${q(s.code)}, ${q(s.coverage)}, ${b(s.accepting)}, ${s.priceFromCents ?? 'null'}, ${s.waitDays ?? 'null'})`)
+          .map((s) => {
+            const [fr, en] = serviceText(p, position, s.code)
+            return `  (${q(p.id)}, ${q(s.code)}, ${q(s.coverage)}, ${b(s.accepting)}, ${s.priceFromCents ?? 'null'}, ${s.waitDays ?? 'null'}, ${q(fr)}, ${q(en)})`
+          })
       })
       .join(',\n') + ';',
     '',

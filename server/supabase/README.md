@@ -1,6 +1,6 @@
 # Database and server logic
 
-Migrations live in `migrations/` and run in filename order (`001_…` to `009_…`). Seeds live in `seeds/`. The [main README](../../README.md#database) lists what each migration adds and the order to load the seeds.
+Migrations live in `migrations/` and run in filename order (`001_…` to `010_…`). Seeds live in `seeds/`. The [main README](../../README.md#database) lists what each migration adds and the order to load the seeds.
 
 ## Where business rules live
 

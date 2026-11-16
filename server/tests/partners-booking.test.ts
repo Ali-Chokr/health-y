@@ -78,10 +78,34 @@ describe('partner portal', () => {
     await db.as(owner, () => db.query(`select public.portal_set_hours($1, '[{"weekday":1,"opens":"09:00","closes":"17:00"}]')`, [clinic]))
     expect(await db.query(`select weekday, opens::text from public.opening_hours where provider_id = $1`, [clinic])).toEqual([{ weekday: 1, opens: '09:00:00' }])
 
-    await db.as(owner, () => db.query(`select public.portal_update_service($1, $2, true, 9500, 3)`, [clinic, clinicService]))
+    await db.as(owner, () =>
+      db.query(`select public.portal_update_service($1, $2, true, 9500, 3, '  Évaluation de 60 minutes.  ', '')`, [clinic, clinicService]),
+    )
     expect(
-      await db.query(`select accepting_new_patients, price_from_cents, wait_days from public.provider_services where provider_id = $1 and specialty_code = $2`, [clinic, clinicService]),
-    ).toEqual([{ accepting_new_patients: true, price_from_cents: 9500, wait_days: 3 }])
+      await db.query(
+        `select accepting_new_patients, price_from_cents, wait_days, description_fr, description_en from public.provider_services where provider_id = $1 and specialty_code = $2`,
+        [clinic, clinicService],
+      ),
+    ).toEqual([{ accepting_new_patients: true, price_from_cents: 9500, wait_days: 3, description_fr: 'Évaluation de 60 minutes.', description_en: null }])
+
+    // The page shows it, with the general description of that kind of care.
+    const [{ page }] = await db.as(null, () =>
+      db.query<{ page: { services: Record<string, unknown>[] } }>(`select public.get_provider($1) as page`, [clinic]),
+    )
+    expect(page.services.find((s) => s.code === clinicService)).toMatchObject({
+      description_fr: 'Évaluation de 60 minutes.',
+      description_en: null,
+      specialty_description_fr: expect.any(String),
+      specialty_description_en: expect.any(String),
+    })
+
+    const tooLong = 'x'.repeat(1001)
+    expect(
+      await db.as(owner, () => errorOf(db.query(`select public.portal_update_service($1, $2, true, 9500, 3, $3, null)`, [clinic, clinicService, tooLong]))),
+    ).toMatch(/invalid value/)
+    expect(
+      await db.as(stranger, () => errorOf(db.query(`select public.portal_update_service($1, $2, true, 1, 1, 'x', 'x')`, [clinic, clinicService]))),
+    ).toMatch(/not allowed/)
   })
 
   it('members create slots in Montréal time, without overlaps', async () => {
@@ -138,6 +162,24 @@ describe('booking', () => {
     expect(await db.as(otherPatient, () => db.query(`select id from public.appointments`))).toEqual([])
     expect(await db.as(owner, () => db.query(`select id from public.appointments`))).toEqual([{ id: appointment }])
     expect(await db.as(stranger, () => db.query(`select id from public.appointments`))).toEqual([])
+  })
+
+  it('the patient still sees the time of the slot they booked, and nobody else does', async () => {
+    const mine = await db.as(patient, () =>
+      db.query(`select a.id, s.id as slot_id, s.status from public.appointments a join public.appointment_slots s on s.id = a.slot_id`),
+    )
+    expect(mine).toEqual([{ id: appointment, slot_id: slotA, status: 'booked' }])
+    // Embedded the way the app reads it.
+    expect(await db.as(patient, () => db.query(`select starts_at from public.appointment_slots where id = $1`, [slotA]))).toHaveLength(1)
+    expect(await db.as(otherPatient, () => db.query(`select id from public.appointment_slots where id = $1`, [slotA]))).toEqual([])
+    expect(await db.as(null, () => db.query(`select id from public.appointment_slots where id = $1`, [slotA]))).toEqual([])
+    expect(await db.as(owner, () => db.query(`select id from public.appointment_slots where id = $1`, [slotA]))).toEqual([{ id: slotA }])
+  })
+
+  it('the API never shows which staff member created a slot', async () => {
+    for (const user of [null, patient, owner]) {
+      expect(await db.as(user, () => errorOf(db.query(`select created_by from public.appointment_slots limit 1`)))).toMatch(/permission denied/)
+    }
   })
 
   it("the clinic sees the patient's contact details for its appointments only", async () => {

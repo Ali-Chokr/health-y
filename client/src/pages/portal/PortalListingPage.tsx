@@ -60,6 +60,8 @@ export async function action({ request, params, url, context }: Route.ActionArgs
       accepting: form.get('accepting') === 'yes' ? true : form.get('accepting') === 'no' ? false : null,
       priceFromCents: price === null ? null : price * 100,
       waitDays: number('wait_days'),
+      descriptionFr: text('description_fr', 1000),
+      descriptionEn: text('description_en', 1000),
     })
     return { intent: 'service', ok: true }
   }
@@ -150,7 +152,7 @@ export default function PortalListingPage({ loaderData, actionData }: Route.Comp
         <ul className="space-y-3">
           {services.map((service) => (
             <li key={service.code}>
-              <Form method="post" className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[1.4fr_1fr_1fr_1fr_auto] sm:items-end">
+              <Form method="post" className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-[1.4fr_1fr_1fr_1fr] sm:items-end">
                 <input type="hidden" name="intent" value="service" />
                 <input type="hidden" name="specialty_code" value={service.code} />
                 <p className="font-medium sm:self-center">{specialtyName(service, locale)}</p>
@@ -177,9 +179,30 @@ export default function PortalListingPage({ loaderData, actionData }: Route.Comp
                 <Field label={t('portal.listing.waitDays')} htmlFor={`wait-${service.code}`}>
                   <Input id={`wait-${service.code}`} name="wait_days" type="number" min={0} max={365} defaultValue={service.wait_days ?? ''} />
                 </Field>
-                <Button type="submit" variant="outline" size="sm" disabled={busy}>
-                  {t('common.save')}
-                </Button>
+                <Field
+                  label={t('portal.listing.serviceDescriptionFr')}
+                  htmlFor={`service-fr-${service.code}`}
+                  hint={t('portal.listing.serviceDescriptionHint')}
+                  optional
+                  className="sm:col-span-2"
+                >
+                  <Textarea
+                    id={`service-fr-${service.code}`}
+                    name="description_fr"
+                    rows={3}
+                    maxLength={1000}
+                    defaultValue={service.description_fr ?? ''}
+                    aria-describedby={`service-fr-${service.code}-hint`}
+                  />
+                </Field>
+                <Field label={t('portal.listing.serviceDescriptionEn')} htmlFor={`service-en-${service.code}`} optional className="sm:col-span-2">
+                  <Textarea id={`service-en-${service.code}`} name="description_en" rows={3} maxLength={1000} defaultValue={service.description_en ?? ''} />
+                </Field>
+                <div className="sm:col-span-4">
+                  <Button type="submit" variant="outline" size="sm" disabled={busy}>
+                    {t('common.save')}
+                  </Button>
+                </div>
               </Form>
             </li>
           ))}
