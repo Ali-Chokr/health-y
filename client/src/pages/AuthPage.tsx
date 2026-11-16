@@ -1,6 +1,7 @@
 import { Form, Link, data, redirect, useNavigation, useSearchParams } from 'react-router'
 import type { Route } from './+types/AuthPage'
 import { supabaseContext, userContext } from '@/features/auth/auth.server'
+import { MIN_PASSWORD_LENGTH, toErrorCode, type AuthErrorCode } from '@/features/auth/authForms'
 import { useI18n } from '@/i18n/context'
 import { pageMeta } from '@/i18n/meta'
 import type { MessageKey } from '@/i18n/messages'
@@ -12,32 +13,6 @@ import { linkClasses } from '@/components/ui/styles'
 
 type Mode = 'signin' | 'signup'
 
-export type AuthErrorCode =
-  | 'missing'
-  | 'weak_password'
-  | 'invalid_credentials'
-  | 'email_not_confirmed'
-  | 'user_already_exists'
-  | 'rate_limited'
-  | 'confirmation_failed'
-  | 'generic'
-
-const SUPABASE_ERROR_CODES: Record<string, AuthErrorCode> = {
-  invalid_credentials: 'invalid_credentials',
-  email_not_confirmed: 'email_not_confirmed',
-  user_already_exists: 'user_already_exists',
-  email_exists: 'user_already_exists',
-  weak_password: 'weak_password',
-  over_email_send_rate_limit: 'rate_limited',
-  over_request_rate_limit: 'rate_limited',
-}
-
-/** Turns a Supabase auth error into one of our message codes (shown in the visitor's language). */
-function toErrorCode(error: { code?: string; status?: number }): AuthErrorCode {
-  return (error.code && SUPABASE_ERROR_CODES[error.code]) || (error.status === 429 ? 'rate_limited' : 'generic')
-}
-
-const MIN_PASSWORD_LENGTH = 8
 const DEFAULT_REDIRECT = '/me'
 
 export const meta: Route.MetaFunction = ({ matches }) => pageMeta(matches, 'auth.signIn.title')
@@ -141,6 +116,14 @@ export default function AuthPage({ actionData }: Route.ComponentProps) {
               required
             />
           </Field>
+
+          {mode === 'signin' && (
+            <p className="-mt-2 text-right text-sm">
+              <Link to={redirectTo ? `/auth/forgot?${new URLSearchParams({ redirectTo })}` : '/auth/forgot'} className={linkClasses}>
+                {t('auth.forgotLink')}
+              </Link>
+            </p>
+          )}
 
           <Button type="submit" block size="lg" disabled={isSubmitting}>
             {isSubmitting ? t('auth.submitting') : t(mode === 'signin' ? 'auth.signIn.submit' : 'auth.signUp.submit')}

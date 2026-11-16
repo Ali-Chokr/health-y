@@ -246,6 +246,7 @@ Filters shown to users: **"Covered by RAMQ / public network"**, **"Private — u
 | `/info`, `/info/professionals`, `/info/medications/:slug`, `/info/topics/:slug` | public | Information hub and "which professional do I need?" guide |
 | `/assistant` | public | Search assistant |
 | `/auth` | public | Sign in / sign up (opened only when needed, then returns the user to where they were) |
+| `/auth/forgot`, `/auth/reset` | public; reset needs the emailed link | Forgotten password: request a link by email, then choose a new password (other sessions are signed out) |
 | `/me` | patient | My Health: today's doses, adherence, reminders |
 | `/me/prescriptions`, `/me/appointments`, `/me/orders`, `/me/saved`, `/me/notifications`, `/me/privacy` | patient | Prescriptions, bookings, renewals and orders, saved places, notifications, consents, export and account deletion |
 | `/portal`, `/portal/:providerId/*` | partner staff | Clinic / pharmacy portal: bookings, slots, requests, orders, listing |
@@ -429,7 +430,7 @@ Everything here is needed before real patients use the app. The legal items need
 - [ ] `SUPABASE_SERVICE_ROLE_KEY` and `ANTHROPIC_API_KEY` stored as secrets on the host, never in the repository.
 - [ ] Rate limits are kept in each server's memory: with more than one server, move them to a shared store or the database.
 - [ ] Map tiles from a tile provider: the public OpenStreetMap servers don't allow production traffic. The tile URL is in `ResultsMap.tsx`.
-- [ ] Supabase Auth: French and English email templates, a production email (SMTP) provider, the production redirect URL, bot protection on sign-up.
+- [ ] Supabase Auth: French and English email templates (sign-up confirmation and password reset), a production email (SMTP) provider, the production redirect URL, bot protection on sign-up.
 - [ ] Backups and point-in-time recovery turned on; a short list of who can open the production database.
 
 **Checks**

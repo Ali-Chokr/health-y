@@ -14,6 +14,8 @@ export default [
     route('info/topics/:slug', 'pages/info/TopicPage.tsx'),
     route('info/medications/:slug', 'pages/info/MedicationPage.tsx'),
     route('auth', 'pages/AuthPage.tsx'),
+    route('auth/forgot', 'pages/ForgotPasswordPage.tsx'),
+    route('auth/reset', 'pages/ResetPasswordPage.tsx'),
 
     // Signed-in areas: the guard sends visitors to /auth before anything renders.
     layout('routes/require-auth.tsx', [

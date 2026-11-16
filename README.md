@@ -36,7 +36,8 @@ Then load the demo data, in this order:
 
 In the Supabase dashboard:
 
-- **Authentication → URL Configuration → Redirect URLs:** add `http://localhost:5173/auth/confirm`, and later `https://<your-domain>/auth/confirm`. Sign-up confirmation emails link there.
+- **Authentication → URL Configuration → Redirect URLs:** add `http://localhost:5173/auth/confirm`, and later `https://<your-domain>/auth/confirm`. Sign-up confirmation and password reset emails link there.
+- **Authentication → Emails:** Supabase's built-in email service only sends to members of your Supabase team, and only a few emails an hour. That's enough to try sign-up and "Forgot your password?" with your own address. Before anyone else signs up, set up your own email provider under SMTP Settings. The default email templates work as they are, but their links only work in the browser that asked for them. To make the reset link work on any device, change the link in the "Reset password" template to `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/auth/reset`, with the Site URL set to the app's address. People then land on their account page after the reset, not on the page they were going to.
 - **Cron:** check that the jobs `health-y-dose-reminders` (every 15 minutes) and `health-y-supply-alerts` (daily, 13:00 UTC) exist. Migration 006 creates them only if the `pg_cron` extension is available. If they're missing, enable `pg_cron` (Database → Extensions), then run the `do $$ … $$` block that schedules them, near the end of `006_my_health.sql`.
 
 ### 2. Run the app
@@ -109,7 +110,7 @@ Browser ── pages and forms ──▶ Node app server (React Router) ──�
 ```
 
 - **One app server.** React Router in framework mode renders every page on the server, then the page becomes interactive in the browser. Reads go through route `loader`s and changes through `action`s, both on the server; the browser never talks to Supabase directly. Forms work before JavaScript has loaded.
-- **Sign-in** uses Supabase Auth, with the session in httpOnly cookies (`@supabase/ssr`). Middleware in `client/src/root.tsx` checks the session once per request and picks the language.
+- **Sign-in** uses Supabase Auth, with the session in httpOnly cookies (`@supabase/ssr`). Middleware in `client/src/root.tsx` checks the session once per request and picks the language. For a forgotten password, `/auth/forgot` emails a link that goes through `/auth/confirm` to `/auth/reset`. It gives the same answer whether or not the address has an account, and it's rate-limited. Saving the new password signs out the account's other sessions.
 - **Business rules live in Postgres.** Row Level Security is on for every table. Anything involving another party (bookings, listing claims, confirmations, renewals, orders, consents) goes through a server function, which in one transaction checks permission and the current status, changes the data, writes the append-only `audit_log`, and creates the notifications. See [server/supabase/README.md](server/supabase/README.md).
 - **Scheduled jobs** (`pg_cron`): missed-dose reminders every 15 minutes, and a daily running-low check. That check also sends renewal requests to clinics the patient has allowed to receive them.
 - **Notifications** are in-app (the Notifications page, with a count in the header). Email or SMS can be added later on top of the `notifications` table.
@@ -173,6 +174,12 @@ Your terminal's path starts with a lowercase drive letter (`d:\Projects\...`), s
 
 **The app says a required environment variable is missing.**
 Check that `client/.env.local` exists and sets `SUPABASE_URL` and `SUPABASE_ANON_KEY`. `npm run start` doesn't read that file; use `npm run start:local` or set the variables in the environment.
+
+**Password reset emails never arrive.**
+If the app server log shows `password reset: email not sent (email_address_not_authorized)`, Supabase's built-in email service is still in use, and it only sends to members of your Supabase team. Set up your own email provider (Authentication → Emails → SMTP Settings). Otherwise, check the spam folder, and remember that Supabase sends at most one reset email per address per minute. To get someone back in right away, use Authentication → Users → the person → "Send password recovery" in the dashboard.
+
+**A reset link says it has expired.**
+Each link works once, for a limited time, and with the default email template only in the browser that asked for it. Ask for a new one, or change the template (see "Authentication → Emails" in the quick start).
 
 **Search, booking or the portal fail with "function … does not exist".**
 A migration is missing. Run the files in `server/supabase/migrations/` that haven't been applied yet, in order.
