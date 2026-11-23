@@ -144,9 +144,10 @@ export default function MeOverviewPage({ loaderData }: Route.ComponentProps) {
 
 function DoseRow({ slot }: { slot: DoseSlot }) {
   const { t, time } = useI18n()
-  const fetcher = useFetcher()
+  const fetcher = useFetcher<{ intent: string; ok: boolean }>()
   const busy = fetcher.state !== 'idle'
   const logged = slot.status === 'taken' || slot.status === 'skipped'
+  const failed = fetcher.state === 'idle' && fetcher.data?.ok === false
 
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
@@ -176,6 +177,11 @@ function DoseRow({ slot }: { slot: DoseSlot }) {
           )}
         </fetcher.Form>
       </div>
+      {failed && (
+        <p role="alert" className="w-full text-right text-xs font-medium text-error">
+          {t('me.dose.error')}
+        </p>
+      )}
     </li>
   )
 }

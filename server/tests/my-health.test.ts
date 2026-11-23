@@ -64,6 +64,24 @@ describe('dose schedule', () => {
     await db.as(alice, () => db.query(`select public.log_dose($1, $2, 'taken')`, [alicePrescription, DOSE_0800]))
   })
 
+  it("logs any of today's doses ahead of time, but not tomorrow's", async () => {
+    // Relative to the real clock: log_dose doesn't take the time as a parameter, so it can't be bypassed.
+    const [{ id }] = await db.query<{ id: string }>(
+      `insert into public.prescriptions (user_id, medication_name, dosage, frequency, start_date, dose_times)
+       values ($1, 'Soir', '1', 'daily', (now() at time zone 'America/Montreal')::date - 1, '{23:59}') returning id`,
+      [alice],
+    )
+    const today = `(((now() at time zone 'America/Montreal')::date + time '23:59') at time zone 'America/Montreal')`
+    const tomorrow = `((((now() at time zone 'America/Montreal')::date + 1) + time '23:59') at time zone 'America/Montreal')`
+
+    await db.as(alice, () => db.query(`select public.log_dose($1, ${today}, 'taken')`, [id]))
+    expect(await db.query(`select status from public.dose_logs where prescription_id = $1`, [id])).toEqual([{ status: 'taken' }])
+    await db.as(alice, () => db.query(`select public.log_dose($1, ${today}, 'skipped')`, [id]))
+
+    expect(await db.as(alice, () => errorOf(db.query(`select public.log_dose($1, ${tomorrow}, 'taken')`, [id])))).toMatch(/too early/)
+    await db.query(`delete from public.prescriptions where id = $1`, [id])
+  })
+
   it("refuses doses that aren't on the schedule, or belong to someone else", async () => {
     const offSchedule = await db.as(alice, () =>
       errorOf(db.query(`select public.log_dose($1, '2026-11-11T14:00:00Z', 'taken')`, [alicePrescription])),

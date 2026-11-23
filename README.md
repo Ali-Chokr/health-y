@@ -25,7 +25,7 @@ You need Node.js 20.6 or newer (22 recommended) and a Supabase project. For real
 
 ### 1. Set up the database
 
-In the Supabase SQL editor, run each file in [server/supabase/migrations/](server/supabase/migrations/) in order, from `001` to `010`. Skip any you've already applied.
+In the Supabase SQL editor, run each file in [server/supabase/migrations/](server/supabase/migrations/) in order, from `001` to `011`. Skip any you've already applied.
 
 Then load the demo data, in this order:
 
@@ -151,6 +151,7 @@ server/
 | `008_renewals_orders` | Clinic-confirmed prescriptions, consents, renewal requests, medication orders, running-low alerts to clinics. |
 | `009_confirmation_needs_clinic` | A confirmed prescription goes back to "entered by the patient" if the confirming clinic's listing is deleted. |
 | `010_my_bookings_and_service_details` | Patients keep seeing the time of the slots they booked (before, a booked slot disappeared and the appointment was listed as past). The API no longer shows who created a slot. Each place can describe each of its services in French and English, from the portal. Run `seeds/synthetic_directory.sql` again afterwards to get the demo descriptions. |
+| `011_log_doses_early` | A dose can be marked taken or skipped at any time on its day, not only from 12 hours before it's due. |
 
 How to write a migration or a server function: [server/supabase/README.md](server/supabase/README.md).
 

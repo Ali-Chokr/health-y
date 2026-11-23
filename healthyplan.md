@@ -299,7 +299,7 @@ Still to build:
 
 ## 6. Data model (additions to the current schema)
 
-Built in migrations `003` to `010` as described here, except where §5.5 says otherwise: no PostGIS `location` column or embeddings, no `practitioners` yet, and `partner_claims` instead of `partner_verifications`.
+Built in migrations `003` to `011` as described here, except where §5.5 says otherwise: no PostGIS `location` column or embeddings, no `practitioners` yet, and `partner_claims` instead of `partner_verifications`.
 
 Existing: `profiles`, `medications`, `prescriptions`, `dose_logs`, and `audit_log` (who did what, to which record, and when; new entries only, never edited or deleted — added in migration 002).
 

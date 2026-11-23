@@ -5,7 +5,7 @@ import type { MessageKey } from '@/i18n/messages'
 import type { Prescription } from '@/types/database'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select, Textarea } from '@/components/ui/Field'
-import { DOSE_MOMENTS, EXTRA_DOSE_TIMES, OTHER_MEDICATION, UNITS, splitDoseTimes, type DoseMoment } from './prescriptions'
+import { MAX_DOSE_TIMES, OTHER_MEDICATION, UNITS, shortTime } from './prescriptions'
 
 type PrescriptionFormProps = {
   medications: { id: string; name: string }[]
@@ -95,89 +95,80 @@ export function PrescriptionForm({ medications, today, invalid = [], prescriptio
   )
 }
 
+type TimeRow = { id: number; value: string }
+type TimeRows = { rows: TimeRow[]; nextId: number }
+
+/** Adds an empty field at the end, unless there's one already or the list is full. */
+function withTrailing(state: TimeRows): TimeRows {
+  if (state.rows.length >= MAX_DOSE_TIMES || state.rows.at(-1)?.value === '') return state
+  return { rows: [...state.rows, { id: state.nextId, value: '' }], nextId: state.nextId + 1 }
+}
+
+function initialRows(initial: string[] | null): TimeRows {
+  const values = initial?.length ? initial.map(shortTime) : ['08:00']
+  return withTrailing({ rows: values.map((value, id) => ({ id, value })), nextId: values.length })
+}
+
 /**
- * Morning, noon, evening and bedtime checkboxes, each with a time that can be changed, and up to
- * two other times. Works without JavaScript. With it, changing a time ticks its moment, and a line
- * below sums up the reminders.
+ * One time field per dose, a "Retirer" button on each, and an empty field at the end to add
+ * another time (up to MAX_DOSE_TIMES). That empty field also lets people add a time before
+ * JavaScript has loaded. A line below sums up the reminders.
  */
 function DoseTimes({ initial, invalid }: { initial: string[] | null; invalid: boolean }) {
   const { t, tp } = useI18n()
-  const [state, setState] = useState(() => {
-    const { moments, extra } = splitDoseTimes(initial ?? [DOSE_MOMENTS[0].time])
-    return {
-      ticked: Object.fromEntries(DOSE_MOMENTS.map((m) => [m.id, moments[m.id] !== undefined])) as Record<DoseMoment, boolean>,
-      times: Object.fromEntries(DOSE_MOMENTS.map((m) => [m.id, moments[m.id] ?? m.time])) as Record<DoseMoment, string>,
-      extra: Array.from({ length: Math.max(EXTRA_DOSE_TIMES, extra.length) }, (_, i) => extra[i] ?? ''),
-    }
-  })
-  // Decided once, so the section doesn't fold up while someone is clearing a time.
-  const [extraOpen] = useState(() => state.extra.some(Boolean))
+  const [{ rows }, setRows] = useState(() => initialRows(initial))
+  // The server's "no time" error stands until the person changes a time.
+  const [edited, setEdited] = useState(false)
 
-  const setMoment = (id: DoseMoment, change: { ticked?: boolean; time?: string }) =>
-    setState((s) => ({
-      ...s,
-      ticked: { ...s.ticked, [id]: change.ticked ?? s.ticked[id] },
-      times: { ...s.times, [id]: change.time ?? s.times[id] },
-    }))
-  const setExtra = (index: number, value: string) => setState((s) => ({ ...s, extra: s.extra.map((v, i) => (i === index ? value : v)) }))
+  // Filling the empty field at the end keeps it in place (and focused) and adds a new empty one.
+  const change = (id: number, value: string) => {
+    setEdited(true)
+    setRows((s) => withTrailing({ ...s, rows: s.rows.map((row) => (row.id === id ? { ...row, value } : row)) }))
+  }
+  const remove = (id: number) => {
+    setEdited(true)
+    setRows((s) => withTrailing({ ...s, rows: s.rows.filter((row) => row.id !== id) }))
+  }
 
-  const chosen = [
-    ...new Set([...DOSE_MOMENTS.filter((m) => state.ticked[m.id]).map((m) => state.times[m.id] || m.time), ...state.extra.filter(Boolean)]),
-  ].sort()
+  const filled = rows.filter((row) => row.value !== '')
+  const chosen = [...new Set(filled.map((row) => row.value))].sort()
+  const showError = chosen.length === 0 || (invalid && !edited)
 
   return (
     <fieldset className="space-y-2 sm:col-span-2">
       <legend className="text-sm font-medium">{t('me.form.doseTimes')}</legend>
       <p className="text-xs text-ink-3">{t('me.form.doseTimesHint')}</p>
-
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {DOSE_MOMENTS.map((m) => {
-          const label = t(`me.form.moment.${m.id}` as MessageKey)
+      <ul className="space-y-2">
+        {rows.map((row, index) => {
+          const isNew = index === rows.length - 1 && row.value === ''
           return (
-            <div key={m.id} className="space-y-2 rounded-lg border border-line p-3 has-checked:border-accent has-checked:bg-accent-soft/40">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
-                <input
-                  type="checkbox"
-                  name="moment"
-                  value={m.id}
-                  checked={state.ticked[m.id]}
-                  onChange={(e) => setMoment(m.id, { ticked: e.target.checked })}
-                  className="h-4 w-4 accent-accent"
-                />
-                {label}
-              </label>
+            <li key={row.id} className="flex flex-wrap items-center gap-2">
               <Input
+                id={`dose-time-${row.id}`}
                 type="time"
-                name={`time_${m.id}`}
-                value={state.times[m.id]}
-                onChange={(e) => setMoment(m.id, { time: e.target.value, ticked: true })}
-                aria-label={t('me.form.momentTime', { moment: label })}
-                className="w-full"
+                name="dose_times"
+                value={row.value}
+                onChange={(e) => change(row.id, e.target.value)}
+                aria-label={isNew ? undefined : t('me.form.doseTime', { n: index + 1 })}
+                className="w-36"
               />
-            </div>
+              {isNew ? (
+                <label htmlFor={`dose-time-${row.id}`} className="text-sm text-ink-3">
+                  {t('me.form.addTime')}
+                </label>
+              ) : (
+                filled.length > 1 && (
+                  <Button variant="ghost" size="sm" onClick={() => remove(row.id)} aria-label={t('me.form.removeTime', { time: row.value || index + 1 })}>
+                    {t('me.form.remove')}
+                  </Button>
+                )
+              )}
+            </li>
           )
         })}
-      </div>
-
-      <details open={extraOpen} className="text-sm">
-        <summary className="cursor-pointer text-accent-strong">{t('me.form.otherTimes')}</summary>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {state.extra.map((value, i) => (
-            <Input
-              key={i}
-              type="time"
-              name="dose_times"
-              value={value}
-              onChange={(e) => setExtra(i, e.target.value)}
-              aria-label={t('me.form.otherTime', { n: i + 1 })}
-              className="w-32"
-            />
-          ))}
-        </div>
-      </details>
-
-      <p className={`text-sm ${invalid || chosen.length === 0 ? 'font-medium text-error' : 'text-ink-2'}`}>
-        {chosen.length === 0 ? t('me.form.doseTimesNone') : tp('me.form.doseSummary', chosen.length, { times: chosen.join(', ') })}
+      </ul>
+      <p className={`text-sm ${showError ? 'font-medium text-error' : 'text-ink-2'}`}>
+        {showError ? t('me.form.doseTimesNone') : tp('me.form.doseSummary', chosen.length, { times: chosen.join(', ') })}
       </p>
     </fieldset>
   )
