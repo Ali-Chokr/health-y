@@ -25,7 +25,7 @@ You need Node.js 20.6 or newer (22 recommended). The demo needs nothing else. Th
 
 ### Just looking? Run the demo
 
-The demo runs the app against a local stand-in for Supabase, with every migration and the demo data. Everything stays on your computer, and it doesn't use your Supabase project or Claude.
+The demo runs the app against a local stand-in for Supabase, with every migration and the demo data. Everything stays on your computer, and it doesn't use your Supabase project or Claude. So your real accounts aren't in it: for those, run the app with your project (below). A banner on every page says when you're in the demo.
 
 ```bash
 cd server && npm ci && cd ../client && npm ci   # once
@@ -33,9 +33,10 @@ npm run demo                                     # in client/; then open http://
 ```
 
 - **Accounts:** `pat@example.com` (a patient with medications, a week of doses and a booking) and `admin@example.com` (an admin who also runs the clinic Pat booked and a partner pharmacy). The password for both is `right-password`.
-- **Emails aren't sent:** sign-up and password reset links appear in the terminal. Open them in the browser you made the request from.
+- **Emails aren't sent:** read them at http://localhost:3000/demo/inbox (the banner links there); they also appear in the terminal. Open their links in the browser you made the request from.
+- **New accounts** have to confirm their email before signing in, as with Supabase's default settings. The link is in the demo's inbox.
 - **Search assistant:** it uses keyword matching, since the demo has no Claude key.
-- **Data:** everything is in memory. Ctrl+C stops the demo and resets it.
+- **Data:** everything is in memory. Ctrl+C stops the demo and erases everything, new accounts included.
 - **Rebuild:** `npm run demo -- --no-build` skips the build. Logs are in `client/logs/`.
 
 ### 1. Set up the database

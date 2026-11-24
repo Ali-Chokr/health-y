@@ -59,6 +59,11 @@ sign_in() { # email (password: right-password); each account keeps its own cooki
   req POST /auth --data-urlencode mode=signin --data-urlencode "email=$1" --data-urlencode password=right-password
 }
 as_visitor() { JAR="$OUT/jar-visitor.txt"; rm -f "$JAR"; }
+# Follows the sign-up confirmation link the stand-in "sent" to this address. Use the cookie jar
+# that signed up: the link only works in the browser that asked for it.
+confirm_signup() { # email
+  req GET "$(grep "^MAIL to=$1 subject=\"Confirm your signup\"" "$OUT/supabase.log" | tail -1 | sed 's/.*link=//; s#^http://[^/]*##')"
+}
 
 for file in "${CHECKS[@]}"; do
   echo "=== $(basename "$file")"

@@ -3,6 +3,8 @@ mail_link() { grep "^MAIL to=$1 " "$OUT/supabase.log" | tail -1 | sed 's/.*link=
 
 as_visitor
 req POST /auth --data-urlencode mode=signup --data-urlencode email=reset@example.com --data-urlencode password=old-password1
+confirm_signup reset@example.com
+as_visitor
 req GET /auth
 check "sign-in form links to 'Mot de passe oublié ?'" "$(body_has 'href="/auth/forgot"')"
 req GET "/auth?redirectTo=%2Fme%2Forders"

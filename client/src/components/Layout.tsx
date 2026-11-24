@@ -26,6 +26,16 @@ export default function Layout() {
 
   return (
     <div className="flex min-h-screen flex-col">
+      {root?.demo && (
+        <div role="note" className="border-b border-warning/30 bg-warning-soft text-sm text-warning">
+          <p className="mx-auto max-w-5xl px-4 py-2">
+            {t('demo.banner')}{' '}
+            <Link to="/demo/inbox" className="font-semibold underline underline-offset-2">
+              {t('demo.banner.inbox')}
+            </Link>
+          </p>
+        </div>
+      )}
       <header className="border-b border-line bg-surface-1">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <Link to="/" className="flex items-center gap-2 rounded-md" aria-label={t('nav.home')}>

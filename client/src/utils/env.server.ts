@@ -36,3 +36,8 @@ export function getAssistantConfig() {
     model: firstSet('ASSISTANT_MODEL') ?? 'claude-opus-5-5',
   }
 }
+
+/** True when the app runs as the local demo (`npm run demo` sets HEALTH_Y_DEMO=1). */
+export function isDemo(): boolean {
+  return process.env.HEALTH_Y_DEMO === '1'
+}

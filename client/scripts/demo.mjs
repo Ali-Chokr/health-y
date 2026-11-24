@@ -163,6 +163,8 @@ start(
       // The stand-in doesn't send email: show the links here instead.
       const mail = /^MAIL to=(\S+) subject="([^"]*)" link=(\S+)$/.exec(line)
       if (mail) console.log(`\n✉  Email to ${mail[1]}: ${mail[2]}\n   ${mail[3]}\n`)
+      const none = /^NO MAIL to=(\S+):/.exec(line)
+      if (none) console.log(`\n✉  No email: no demo account uses ${none[1]}\n`)
     },
   },
 )
@@ -179,6 +181,7 @@ start(
       ...process.env,
       NODE_ENV: 'production',
       PORT: String(APP_PORT),
+      HEALTH_Y_DEMO: '1', // the "Démo" banner and the demo's inbox page
       SUPABASE_URL: `http://127.0.0.1:${STAND_IN_PORT}`,
       SUPABASE_ANON_KEY: 'demo-anon-key',
       // Blank, so keys set in this terminal are never used by the demo.
@@ -197,12 +200,15 @@ if (!(await waitFor(APP_URL, 60))) fail('The app did not start. See client/logs/
 console.log(`
   Health-y demo running at ${APP_URL}
 
-  Accounts (password: right-password)
+  This is NOT your Supabase project: your real accounts aren't here. For those, use npm run dev.
+
+  Demo accounts (password: right-password)
     pat@example.com    patient: two medications, a week of doses, a booking waiting for the clinic
     admin@example.com  admin, and staff of the clinic Pat booked and of a partner pharmacy (/portal)
 
-  - Fictional data, in memory: Ctrl+C stops the demo and resets everything.
-  - Emails (sign-up, password reset) aren't sent: their links appear here.
+  - Fictional data, in memory: Ctrl+C stops the demo and erases everything, new accounts included.
+  - Emails aren't sent. Read them at ${APP_URL}/demo/inbox (their links also appear here).
+  - New accounts must confirm their email first, as with Supabase: the link is in the inbox.
   - The search assistant uses keyword matching (no Claude key in the demo).
   - Logs: client/logs/demo-app.log and client/logs/demo-stand-in.log
 `)

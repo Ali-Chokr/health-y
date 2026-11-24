@@ -4,6 +4,7 @@ import type { Route } from './+types/root'
 import { AuthProvider } from '@/features/auth/AuthProvider'
 import { authMiddleware, supabaseContext, userContext } from '@/features/auth/auth.server'
 import { getAccountSummary, type AccountSummary } from '@/features/auth/account.server'
+import { isDemo } from '@/utils/env.server'
 import { I18nProvider } from '@/i18n/I18nProvider'
 import { DEFAULT_LOCALE, INTL_LOCALES } from '@/i18n/config'
 import { localeContext, localeMiddleware } from '@/i18n/locale.server'
@@ -17,7 +18,7 @@ export const middleware: Route.MiddlewareFunction[] = [localeMiddleware, authMid
 export async function loader({ context }: Route.LoaderArgs) {
   const user = context.get(userContext)
   const account: AccountSummary | null = user ? await getAccountSummary(context.get(supabaseContext)) : null
-  return { user, account, locale: context.get(localeContext) }
+  return { user, account, locale: context.get(localeContext), demo: isDemo() }
 }
 
 export type RootLoaderData = Awaited<ReturnType<typeof loader>>

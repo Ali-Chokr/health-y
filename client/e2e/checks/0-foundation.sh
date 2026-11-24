@@ -28,5 +28,23 @@ check "sign-out clears the cookie" "$(grep -i '^set-cookie: sb-127-auth-token' "
 as_visitor
 req POST /auth --data-urlencode mode=signup --data-urlencode email=new@example.com --data-urlencode password=pw123456
 check "sign-up shows the check-your-email notice" "$([ "$(status)" = 200 ] && grep -q 'Consultez vos courriels' "$OUT/last.body"; echo $?)"
-req GET "/auth/confirm?code=good-code&next=%2Fme"
-check "confirmation link signs in and redirects to /me" "$([ "$(status)" = 302 ] && [ "$(header location)" = "/me" ]; echo $?)"
+SIGNUP_JAR="$JAR"
+JAR="$OUT/jar-too-soon.txt"; rm -f "$JAR"
+req POST /auth --data-urlencode mode=signin --data-urlencode email=new@example.com --data-urlencode password=pw123456
+check "signing in before confirming the email is refused" "$([ "$(status)" = 400 ] && grep -q 'Confirmez d' "$OUT/last.body"; echo $?)"
+JAR="$SIGNUP_JAR"
+confirm_signup new@example.com
+check "the emailed link confirms and signs in" "$([ "$(status)" = 302 ] && [ "$(header location)" = "/me" ] && grep -qi '^set-cookie: sb-127-auth-token=' "$OUT/last.headers"; echo $?)"
+req GET /me
+check "as the new account" "$(body_has 'Bonjour, new@example.com')"
+as_visitor
+req POST /auth --data-urlencode mode=signin --data-urlencode email=new@example.com --data-urlencode password=pw123456
+check "after that, the password works" "$(is "$(status)" 302)"
+req POST /auth --data-urlencode mode=signup --data-urlencode email=pat@example.com --data-urlencode password=another-pw
+req POST /auth --data-urlencode mode=signin --data-urlencode email=pat@example.com --data-urlencode password=right-password
+check "signing up with a taken address doesn't change that account" "$(is "$(status)" 302)"
+as_visitor
+req GET /demo/inbox
+check "the demo's inbox is a 404 outside the demo" "$(is "$(status)" 404)"
+req GET /
+check "and there's no demo banner" "$(body_lacks 'Démo locale')"

@@ -3,9 +3,11 @@
 //
 //   - Database: PGlite (real Postgres in WebAssembly) with every migration and the demo seeds.
 //     Everything is in memory: stopping the stand-in resets it.
-//   - Auth (a GoTrue subset): password sign-in, sign-up, email links (PKCE), session refresh,
-//     /user (read, change password), logout (local / others / global), password recovery.
-//     No email is sent: each link is printed as a "MAIL to=… link=…" line.
+//   - Auth (a GoTrue subset): password sign-in, sign-up with email confirmation (as Supabase does by
+//     default), email links (PKCE), session refresh, /user (read, change password), logout
+//     (local / others / global), password recovery.
+//     No email is sent: each one is printed as a "MAIL to=… link=…" line and kept for the demo's
+//     inbox page (GET /demo/mail, newest first).
 //   - Data API (a PostgREST subset): RPC, table reads with filters, order, limit and embeds,
 //     inserts, updates, deletes, single(). Requests run as anon or authenticated, so RLS applies.
 //   - Claude Messages API stand-in at /v1/messages, for the checks (canned answers).
@@ -57,16 +59,16 @@ for (const file of readdirSync(join(SUPABASE_DIR, 'migrations'))
 }
 for (const seed of SEEDS) await db.exec(readFileSync(join(SUPABASE_DIR, 'seeds', seed), 'utf8'))
 
-const USERS = new Map() // email -> { id, email, password }
-async function addUser(email, password, id = randomUUID()) {
+const USERS = new Map() // email -> { id, email, password, confirmed }
+async function addUser(email, password, { id = randomUUID(), confirmed = false } = {}) {
   await db.query('insert into auth.users (id, email) values ($1, $2)', [id, email])
-  const user = { id, email, password }
+  const user = { id, email, password, confirmed }
   USERS.set(email, user)
   return user
 }
-await addUser('pat@example.com', PASSWORD, PAT_ID)
+await addUser('pat@example.com', PASSWORD, { id: PAT_ID, confirmed: true })
 if (options.admin) {
-  const admin = await addUser(options.admin, PASSWORD)
+  const admin = await addUser(options.admin, PASSWORD, { confirmed: true })
   await db.query(`insert into public.user_roles (user_id, role) values ($1, 'admin')`, [admin.id])
 }
 for (const file of options.setup) await db.exec(readFileSync(resolve(file), 'utf8'))
@@ -134,12 +136,20 @@ const userById = (id) => [...USERS.values()].find((u) => u.id === id)
 // Email links: a one-time code, exchanged at /auth/v1/token?grant_type=pkce.
 const emailCodes = new Map() // code -> email
 const lastEmail = new Map() // `${kind}:${email}` -> time, for Supabase's one-email-a-minute rule
+// What the demo's inbox page shows: the emails "sent", and the requests that sent none.
+const MAILBOX = [] // newest first: { kind, to, subject, link, sent_at }
+const keep = (entry) => {
+  MAILBOX.unshift({ ...entry, sent_at: new Date().toISOString() })
+  MAILBOX.length = Math.min(MAILBOX.length, 50)
+}
 function mail(kind, email, redirectTo, subject) {
   const code = randomUUID()
   emailCodes.set(code, email)
+  lastEmail.set(`${kind}:${email}`, Date.now())
   const link = new URL(redirectTo || `http://localhost:${PORT}/`)
   link.searchParams.set('code', code)
   console.log(`MAIL to=${email} subject="${subject}" link=${link}`)
+  keep({ kind, to: email, subject, link: String(link) })
 }
 const tooSoon = (kind, email) => Date.now() - (lastEmail.get(`${kind}:${email}`) ?? 0) < 60_000
 
@@ -321,12 +331,11 @@ async function auth(req, res, url, body, bearer) {
       const user = USERS.get(body.email)
       if (!user || user.password !== body.password)
         return authError(res, 400, 'invalid_credentials', 'Invalid login credentials')
+      if (!user.confirmed) return authError(res, 400, 'email_not_confirmed', 'Email not confirmed')
       return send(res, 200, session(user))
     }
     if (grant === 'pkce') {
-      // "good-code" signs in Pat, for checks that don't go through an email.
-      const email =
-        body.auth_code === 'good-code' ? 'pat@example.com' : emailCodes.get(body.auth_code)
+      const email = emailCodes.get(body.auth_code)
       if (!email || !body.code_verifier)
         return authError(
           res,
@@ -335,7 +344,9 @@ async function auth(req, res, url, body, bearer) {
           'invalid flow state, no valid flow state found',
         )
       emailCodes.delete(body.auth_code) // single use, like Supabase
-      return send(res, 200, session(USERS.get(email)))
+      const user = USERS.get(email)
+      user.confirmed = true // following any emailed link proves the address
+      return send(res, 200, session(user))
     }
     if (grant === 'refresh_token') {
       const id = refreshTokens.get(body.refresh_token)
@@ -355,9 +366,9 @@ async function auth(req, res, url, body, bearer) {
   if (path === '/auth/v1/signup') {
     const existing = USERS.get(body.email)
     // Like Supabase with email confirmation on: the same answer for a taken address, and the
-    // existing account is left alone.
+    // existing account (and its password) is left alone. An unconfirmed one gets a new link.
     const user = existing ?? (await exclusive(() => addUser(body.email, body.password)))
-    if (!existing)
+    if (!user.confirmed && !tooSoon('signup', user.email))
       mail('signup', user.email, url.searchParams.get('redirect_to'), 'Confirm your signup')
     return send(res, 200, {
       ...userJson(user),
@@ -377,8 +388,11 @@ async function auth(req, res, url, body, bearer) {
           'For security purposes, you can only request this after 60 seconds.',
         )
       }
-      lastEmail.set(`recovery:${user.email}`, Date.now())
       mail('recovery', user.email, url.searchParams.get('redirect_to'), 'Reset your password')
+    } else {
+      // Supabase silently sends nothing. The demo says so, since its accounts aren't real ones.
+      console.log(`NO MAIL to=${body.email}: no account uses this address here`)
+      keep({ kind: 'no_account', to: body.email, subject: null, link: null })
     }
     return send(res, 200, {}) // the same answer for unknown addresses, like Supabase
   }
@@ -603,6 +617,7 @@ http
 
     try {
       if (url.pathname === '/health') return send(res, 200, { ok: true })
+      if (url.pathname === '/demo/mail') return send(res, 200, { mails: MAILBOX })
       if (url.pathname.startsWith('/auth/v1/')) return await auth(req, res, url, body, bearer)
       if (url.pathname === '/v1/messages' && req.method === 'POST') return claude(req, res, body)
       const fn = /^\/rest\/v1\/rpc\/(\w+)$/.exec(url.pathname)?.[1]

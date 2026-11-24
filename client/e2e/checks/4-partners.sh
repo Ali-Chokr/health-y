@@ -1,6 +1,7 @@
 # Phase 4: claims, partner portal, booking.
 as_visitor
 req POST /auth --data-urlencode mode=signup --data-urlencode email=owner@example.com --data-urlencode password=right-password
+confirm_signup owner@example.com
 sign_in owner@example.com
 req GET "/find?service=optometry"
 CLINIC=$(grep -o 'href="/providers/[0-9a-f-]*[?"]' "$OUT/last.body" | head -1 | sed 's|href="/providers/||; s|[?"]$||')

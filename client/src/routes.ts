@@ -16,6 +16,8 @@ export default [
     route('auth', 'pages/AuthPage.tsx'),
     route('auth/forgot', 'pages/ForgotPasswordPage.tsx'),
     route('auth/reset', 'pages/ResetPasswordPage.tsx'),
+    // Only in the local demo (npm run demo); a 404 everywhere else.
+    route('demo/inbox', 'pages/DemoInboxPage.tsx'),
 
     // Signed-in areas: the guard sends visitors to /auth before anything renders.
     layout('routes/require-auth.tsx', [
