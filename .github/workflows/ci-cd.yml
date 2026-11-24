@@ -1,0 +1,200 @@
+name: CI/CD
+
+# Every pull request and every push to main: app checks, database tests, end-to-end checks and
+# the container image build. On main, once they all pass: the production deploy, which waits for
+# approval (GitHub environment "production"), applies new database migrations, then ships the
+# app to Cloud Run in Montréal. Setup: docs/deployment.md.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+  NPM_VERSION: '11.6.2'
+
+jobs:
+  app:
+    name: App (lint, types, unit tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
+      - run: npm ci
+      - name: Check globals
+        run: node ./scripts/check-globals.cjs
+      - run: npm run lint
+      - run: npm run type-check
+      - run: npm run test
+      - run: npm run build
+
+  database:
+    name: Database (migrations, access rules, server functions)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
+      - run: npm ci
+      - name: Check the generated seed is up to date
+        run: npm run seed:generate -- --check
+      - name: Test migrations, access rules and server functions
+        run: npm test
+
+  e2e:
+    name: End to end (production build on the Supabase stand-in)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
+      - name: Install the stand-in's packages
+        working-directory: server
+        run: npm ci
+      - name: Install the app's packages
+        working-directory: client
+        run: npm ci
+      - name: Build and run the checks
+        working-directory: client
+        run: npm run test:e2e
+      - name: Keep the pages and logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-out
+          path: client/e2e/out
+          retention-days: 7
+
+  image:
+    name: Container image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --tag health-y:ci client
+
+  deploy:
+    name: Deploy to production
+    needs: [app, database, e2e, image]
+    # Off until the setup is done: set the repository variable DEPLOY_ENABLED to "true".
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.app.outputs.url }}
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # Workload Identity: GitHub signs in to Google without a stored key
+    env:
+      REGION: northamerica-northeast1
+      SERVICE: health-y
+      IMAGE: northamerica-northeast1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/health-y/app:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # ---------------------------------------------------------------- 1. database
+      # Migrations first: they only add things, so the running app keeps working with them.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.3.0
+      - name: Migrations to apply
+        working-directory: server
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase db push --remote "${{ vars.SUPABASE_PROJECT_REF }}" --skip-vault --dry-run
+      - name: Apply migrations
+        working-directory: server
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: supabase --yes db push --remote "${{ vars.SUPABASE_PROJECT_REF }}" --skip-vault
+
+      # ---------------------------------------------------------------- 2. app
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker build --tag "$IMAGE" client
+          docker push "$IMAGE"
+      - name: Choose the secrets to attach
+        id: secrets
+        # SUPABASE_ANON_KEY is required; the service role key (account deletion) and the Claude
+        # key (search assistant) are used only if they exist in Secret Manager.
+        run: |
+          {
+            echo 'list<<EOF'
+            echo 'SUPABASE_ANON_KEY=supabase-anon-key:latest'
+            for pair in SUPABASE_SERVICE_ROLE_KEY=supabase-service-role-key ANTHROPIC_API_KEY=anthropic-api-key; do
+              name="${pair#*=}"
+              if gcloud secrets describe "$name" --project "${{ vars.GCP_PROJECT_ID }}" >/dev/null 2>&1; then
+                echo "$pair:latest"
+              else
+                echo "::notice::Secret $name not found: ${pair%%=*} stays unset." >&2
+              fi
+            done
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+      - name: Deploy to Cloud Run
+        id: app
+        uses: google-github-actions/deploy-cloudrun@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          region: ${{ env.REGION }}
+          service: ${{ env.SERVICE }}
+          image: ${{ env.IMAGE }}
+          env_vars: |-
+            SUPABASE_URL=${{ vars.SUPABASE_URL }}
+          env_vars_update_strategy: overwrite
+          secrets: ${{ steps.secrets.outputs.list }}
+          secrets_update_strategy: overwrite
+          # One instance: rate limits are kept in memory (docs/deployment.md, "Scaling").
+          flags: >-
+            --allow-unauthenticated
+            --service-account=${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+            --min-instances=0
+            --max-instances=1
+            --memory=512Mi
+            --cpu=1
+      - name: Check the deployed app answers
+        run: |
+          for path in / /find /info /auth; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --retry 5 --retry-delay 3 "${{ steps.app.outputs.url }}$path")
+            echo "$path -> $code"
+            [ "$code" = 200 ] || { echo "::error::$path answered $code. To roll back: docs/deployment.md, \"Rolling back\"."; exit 1; }
+          done

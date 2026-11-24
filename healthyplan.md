@@ -233,7 +233,7 @@ Filters shown to users: **"Covered by RAMQ / public network"**, **"Private — u
   - `pg_cron` for the reminder and running-low jobs.
 - **AI:** Claude, through the official Anthropic SDK, called from the app server (§3, Module 3).
 - **Hosting region:** Supabase Canada (Central), with patient data kept in Canada (§4.4). The Node app server also needs a host with a Canadian region, because it handles sign-in cookies and every request.
-- **CI:** GitHub Actions. App: lint, type check, unit tests, build. Database: every migration applied to a real Postgres (PGlite), then tests of the access rules and server functions.
+- **CI/CD:** GitHub Actions ([docs/deployment.md](docs/deployment.md)). On every change: lint, type check, unit tests and build; every migration applied to a real Postgres (PGlite), then tests of the access rules and server functions; end-to-end checks against a local Supabase stand-in; the container image build. On `main`, after approval: migrations applied with the Supabase CLI, then the app deployed to Cloud Run in Montréal.
 
 ### 5.2 Frontend routes
 
@@ -426,7 +426,7 @@ Everything here is needed before real patients use the app. The legal items need
 - [ ] Terms of use, and a French-language review of the interface and content.
 
 **Hosting and security**
-- [ ] Supabase project in Canada (Central), and the app server hosted in Canada.
+- [ ] Supabase project in Canada (Central), and the app server hosted in Canada: the deploy pipeline targets Cloud Run in Montréal; do its one-time setup ([docs/deployment.md](docs/deployment.md)).
 - [ ] `SUPABASE_SERVICE_ROLE_KEY` and `ANTHROPIC_API_KEY` stored as secrets on the host, never in the repository.
 - [ ] Rate limits are kept in each server's memory: with more than one server, move them to a shared store or the database.
 - [ ] Map tiles from a tile provider: the public OpenStreetMap servers don't allow production traffic. The tile URL is in `ResultsMap.tsx`.

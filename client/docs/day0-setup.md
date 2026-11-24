@@ -4,7 +4,7 @@ The full setup (database, Supabase settings, environment variables, scripts) is 
 
 ## Requirements
 
-- Node.js 20.6 or newer (22 recommended)
+- Node.js 22 or newer (24 recommended)
 - npm 10 or newer (`package.json` pins npm 11.6.2)
 
 ## Quick start

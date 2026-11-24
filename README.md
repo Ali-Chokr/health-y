@@ -21,7 +21,7 @@ French first, English second. The product plan, the decisions behind it and the 
 
 ## Quick start
 
-You need Node.js 20.6 or newer (22 recommended). The demo needs nothing else. The real setup also needs a Supabase project; for real patient data, use the Canada (Central) region.
+You need Node.js 22 or newer (24 recommended; CI and the container image use 24). The demo needs nothing else. The real setup also needs a Supabase project; for real patient data, use the Canada (Central) region.
 
 ### Just looking? Run the demo
 
@@ -150,12 +150,16 @@ client/
   src/i18n/             French and English messages, formatting helpers
   src/utils/            settings, Supabase clients, rate limiting, time helpers
   scripts/              the demo launcher, Supabase smoke check, CI helper
+  Dockerfile            the production image (Cloud Run)
   e2e/                  end-to-end checks (checks/), their runner and starting data
 server/
   supabase/migrations/  the database, applied in order
   supabase/seeds/       demo data and its generator
   tests/                database tests
   local/                the local Supabase stand-in, and the demo accounts' data
+  supabase/config.toml  Supabase CLI settings for the deploy pipeline
+docs/                   deployment setup
+.github/workflows/      CI/CD (ci-cd.yml) and the one-time "Mark migrations as applied"
 ```
 
 ## Database
@@ -191,7 +195,11 @@ This also removes the demo listings' services, hours, slots, bookings, saved pla
 - **App:** `npm run test` in `client/` (unit tests), plus `npm run lint` and `npm run type-check`.
 - **Database:** `npm test` in `server/`. Every migration runs on a real Postgres, then the tests check who can read and change what, every server function, and that no internal function can be called from the API.
 - **End to end:** `npm run test:e2e` in `client/` builds the app and runs it against the local Supabase stand-in (`server/local/stand-in.mjs`), then drives it with curl like a browser without JavaScript. About 200 checks cover sign-in and password reset, search, the information hub, My Health, booking, the partner portal, renewals and orders, and the assistant, with a Claude stand-in. Pages and logs from the last run are in `client/e2e/out/`. The checks build on each other, so run them in order. The stand-in covers only what the app uses; check real changes against a staging Supabase project too.
-- **CI:** [client-ci.yml](.github/workflows/client-ci.yml) runs the app checks and the build; [server-ci.yml](.github/workflows/server-ci.yml) runs the database tests and checks that the generated seed is up to date.
+- **CI:** [ci-cd.yml](.github/workflows/ci-cd.yml) runs, on every pull request and push to `main`: the app checks and build, the database tests and seed check, the end-to-end checks, and the container image build.
+
+## Deployment
+
+On `main`, once CI passes and you approve, the same workflow applies new migrations to your Supabase project, then deploys the app to Cloud Run in Montréal. The image is built from [client/Dockerfile](client/Dockerfile). The one-time setup (GitHub environment, Supabase migration history, Google Cloud) and how to roll back are in [docs/deployment.md](docs/deployment.md). Until that setup is done, the deploy job is off.
 
 ## Troubleshooting
 

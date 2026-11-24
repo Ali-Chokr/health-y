@@ -1,0 +1,13 @@
+# Never send local settings or keys into an image.
+.env*
+!.env.example
+
+node_modules
+build
+.react-router
+logs
+e2e
+coverage
+*.log
+.vscode
+.idea
