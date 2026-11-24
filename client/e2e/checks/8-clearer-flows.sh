@@ -36,8 +36,11 @@ EDIT=$(grep -o 'Melatonine E2E.*' "$OUT/last.body" | grep -o 'href="/me/prescrip
 req GET "$EDIT"
 check "editing shows the saved times" "$(grep -q 'name="dose_times" value="07:15"' "$OUT/last.body" && grep -q 'name="dose_times" value="22:30"' "$OUT/last.body"; echo $?)"
 
-# --- A dose can be logged before its time (the day's last dose, 22:30)
+# --- A dose can be logged before its time (the day's last dose, 22:30), and adherence counts it at once
+adherence_week() { grep -o '[0-9]* prises · [0-9]* sautées · [0-9]* manquées' "$OUT/last.body" | head -1; }
+count_of() { echo "$1" | awk -v word="$2" '{ for (i = 2; i <= NF; i++) if ($i == word) print $(i - 1) }'; } # "3 prises · …" prises -> 3
 req GET /me
+ADH0="$(adherence_week)"
 LAST_RX=$(grep -o 'name="prescription_id" value="[0-9a-f-]*"' "$OUT/last.body" | tail -1 | sed 's|.*value="||; s|"||')
 LAST_AT=$(grep -o 'name="scheduled_for" value="[^"]*"' "$OUT/last.body" | tail -1 | sed 's|.*value="||; s|"||')
 check "the day's last dose is the 22:30 one" "$(case "$LAST_AT" in *T03:30:00+00:00|*T02:30:00+00:00) echo 0;; *) echo 1;; esac)"
@@ -46,8 +49,13 @@ check "it can be marked taken ahead of time" "$(is "$(status)" 200)"
 req GET /me
 BEFORE="$(cat "$OUT/last.body")"; BEFORE="${BEFORE%%value=\"$LAST_AT\"*}"
 check "and then shows as taken" "$(printf '%s' "$BEFORE" | grep -o '>[^<]*</span>' | tail -1 | grep -q '>Prise</span>'; echo $?)"
+ADH1="$(adherence_week)"
+check "the 7-day adherence counts it right away" "$(is "$(count_of "$ADH1" prises)" "$(( $(count_of "$ADH0" prises) + 1 ))")"
 req POST "/me?index" --data-urlencode "prescription_id=$LAST_RX" --data-urlencode "scheduled_for=$LAST_AT" --data-urlencode status=skipped
 check "or skipped" "$(is "$(status)" 200)"
+req GET /me
+ADH2="$(adherence_week)"
+check "and adherence then counts it as skipped instead" "$([ "$(count_of "$ADH2" sautées)" = "$(( $(count_of "$ADH0" sautées) + 1 ))" ] && [ "$(count_of "$ADH2" prises)" = "$(count_of "$ADH0" prises)" ]; echo $?)"
 check "the stand-in refused nothing as too early" "$(grep -q 'too early' "$OUT/supabase.log"; [ $? -ne 0 ]; echo $?)"
 
 # --- Bookings waiting for the clinic have their own group, with their time

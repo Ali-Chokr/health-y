@@ -4,7 +4,7 @@
 -- Pat has a "running low" notification.
 insert into public.notifications (user_id, kind, data)
 values ('11111111-1111-4111-8111-111111111111', 'supply_low',
-        jsonb_build_object('medication_name', 'Metformin', 'supply_end_date', current_date + 5));
+        jsonb_build_object('medication_name', 'Metformin', 'supply_end_date', (now() at time zone 'America/Montreal')::date + 5));
 
 -- The first partner pharmacy delivers, and the admin works there.
 update public.providers set offers_delivery = true

@@ -41,7 +41,7 @@ npm run demo                                     # in client/; then open http://
 
 ### 1. Set up the database
 
-In the Supabase SQL editor, run each file in [server/supabase/migrations/](server/supabase/migrations/) in order, from `001` to `011`. Skip any you've already applied.
+In the Supabase SQL editor, run each file in [server/supabase/migrations/](server/supabase/migrations/) in order, from `001` to `012`. Skip any you've already applied.
 
 Then load the demo data, in this order:
 
@@ -173,6 +173,7 @@ server/
 | `009_confirmation_needs_clinic` | A confirmed prescription goes back to "entered by the patient" if the confirming clinic's listing is deleted. |
 | `010_my_bookings_and_service_details` | Patients keep seeing the time of the slots they booked (before, a booked slot disappeared and the appointment was listed as past). The API no longer shows who created a slot. Each place can describe each of its services in French and English, from the portal. Run `seeds/synthetic_directory.sql` again afterwards to get the demo descriptions. |
 | `011_log_doses_early` | A dose can be marked taken or skipped at any time on its day, not only from 12 hours before it's due. |
+| `012_adherence_counts_logged_doses` | Adherence counts a dose as soon as it's logged, even before its time. A dose not logged still counts only an hour after it was due, as missed. |
 
 How to write a migration or a server function: [server/supabase/README.md](server/supabase/README.md).
 

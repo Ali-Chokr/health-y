@@ -107,6 +107,26 @@ describe('adherence', () => {
     // Nov 5–10: 2 doses a day, plus 08:00 on Nov 11 (taken).
     expect(row).toEqual({ scheduled: 13, taken: 1, skipped: 0, missed: 12 })
   })
+
+  it('counts a dose logged before its time right away', async () => {
+    const adherence = () =>
+      db.as(alice, () =>
+        db.query<{ scheduled: number; taken: number; skipped: number; missed: number }>(
+          `select scheduled, taken, skipped, missed from public.get_adherence(7, $1)`,
+          [AT_1030],
+        ),
+      )
+    // At 10:30, the 20:00 dose isn't due yet: taken early, it counts now.
+    await db.as(alice, () => db.query(`select public.log_dose($1, $2, 'taken')`, [alicePrescription, DOSE_2000]))
+    expect((await adherence())[0]).toEqual({ scheduled: 14, taken: 2, skipped: 0, missed: 12 })
+
+    // Skipped early counts too, as skipped. Never as missed.
+    await db.as(alice, () => db.query(`select public.log_dose($1, $2, 'skipped')`, [alicePrescription, DOSE_2000]))
+    expect((await adherence())[0]).toEqual({ scheduled: 14, taken: 1, skipped: 1, missed: 12 })
+
+    await db.query(`delete from public.dose_logs where prescription_id = $1 and scheduled_for = $2`, [alicePrescription, DOSE_2000])
+    expect((await adherence())[0]).toEqual({ scheduled: 13, taken: 1, skipped: 0, missed: 12 })
+  })
 })
 
 describe('scheduled jobs', () => {
