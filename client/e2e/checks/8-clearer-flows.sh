@@ -21,6 +21,17 @@ sign_in pat@example.com
 req GET /me/prescriptions
 check "once the clinic confirms, the list says who confirmed it" "$(grep -q 'Confirmé par la clinique' "$OUT/last.body" && grep -q 'Optométrie' "$OUT/last.body"; echo $?)"
 
+# --- Cancelling a pending confirmation request, from the medication list
+req POST /me/prescriptions --data-urlencode intent=create --data-urlencode medication_id=other --data-urlencode "medication_name=Annulation E2E" --data-urlencode dosage=1 --data-urlencode unit=mg   --data-urlencode dose_times=09:00 --data-urlencode start_date=2026-11-01
+CANCEL_RX=$(grep -o 'Annulation E2E.*' "$OUT/last.body" | grep -o 'name="prescription_id" value="[0-9a-f-]*"' | head -1 | sed 's|.*value="||; s|"||')
+req POST /me/prescriptions --data-urlencode intent=request-confirmation --data-urlencode "prescription_id=$CANCEL_RX" --data-urlencode "provider_id=$CLINIC"
+check "a pending confirmation offers 'Annuler la demande' on the list" "$(grep -o 'Annulation E2E.*' "$OUT/last.body" | grep -q 'name="intent" value="cancel-confirmation"'; echo $?)"
+CANCEL_REQ=$(grep -o 'Annulation E2E.*' "$OUT/last.body" | grep -o 'value="cancel-confirmation"/><input type="hidden" name="request_id" value="[0-9a-f-]*"' | head -1 | sed 's|.*value="||; s|"||')
+req POST /me/prescriptions --data-urlencode intent=cancel-confirmation --data-urlencode "request_id=$CANCEL_REQ"
+check "cancelling it brings back 'Faire confirmer par ma clinique'" "$([ "$(status)" = 200 ] && grep -q 'Demande annulée' "$OUT/last.body" && grep -o 'Annulation E2E.*' "$OUT/last.body" | grep -q 'name="prescription_id" value="'"$CANCEL_RX"'"'; echo $?)"
+req POST /me/prescriptions --data-urlencode intent=request-confirmation --data-urlencode "prescription_id=$CANCEL_RX" --data-urlencode "provider_id=$CLINIC"
+check "and it can be asked again" "$([ "$(status)" = 200 ] && grep -q 'Demande envoyée à la clinique' "$OUT/last.body"; echo $?)"
+
 # --- Dose times: one field per dose, and an empty one to add a time
 req GET /me/prescriptions
 check "the add form has no times of day to tick" "$(grep -q 'name="moment"' "$OUT/last.body"; [ $? -ne 0 ]; echo $?)"

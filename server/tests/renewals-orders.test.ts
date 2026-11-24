@@ -124,6 +124,69 @@ describe('renewals', () => {
     expect(automatic).toEqual([{ origin: 'automatic', status: 'pending' }])
     expect((await kinds(clinicOwner)).filter((k) => k === 'portal_renewal_requested')).toHaveLength(2)
   })
+
+  it('the patient can cancel a pending request: only their own, only while pending', async () => {
+    const [{ id }] = await db.query<{ id: string }>(
+      `select id from public.renewal_requests where prescription_id = $1 and status = 'pending'`,
+      [prescription],
+    )
+    expect(await fails(stranger, `select public.cancel_renewal_request($1)`, [id])).toMatch(/request not found/)
+    expect(await fails(clinicOwner, `select public.cancel_renewal_request($1)`, [id])).toMatch(/request not found/)
+    expect(await fails(null, `select public.cancel_renewal_request($1)`, [id])).toMatch(/permission denied/)
+
+    await db.as(patient, () => db.query(`select public.cancel_renewal_request($1)`, [id]))
+    expect(await db.query(`select status from public.renewal_requests where id = $1`, [id])).toEqual([{ status: 'cancelled' }])
+    expect(await db.as(patient, () => db.query(`select action from public.audit_log where action = 'renewal.cancelled'`))).toHaveLength(1)
+    expect(await fails(patient, `select public.cancel_renewal_request($1)`, [id])).toMatch(/already cancelled/)
+
+    // The clinic still sees it, as cancelled, and can no longer answer it.
+    const listed = await db.as(clinicOwner, () => db.query(`select status from public.portal_list_requests($1) where id = $2`, [clinic, id]))
+    expect(listed).toEqual([{ status: 'cancelled' }])
+    expect(await fails(clinicOwner, `select public.portal_respond_renewal($1, 'renew', null, current_date + 30)`, [id])).toMatch(/already cancelled/)
+  })
+
+  it("after a cancel or a decline, the daily job doesn't ask again until the next low-supply period", async () => {
+    const pending = async () =>
+      (await db.query<{ id: string }>(`select id from public.renewal_requests where prescription_id = $1 and status = 'pending'`, [prescription])).map((r) => r.id)
+
+    await db.query(`select private.run_supply_alerts()`)
+    expect(await pending()).toEqual([]) // cancelled by the patient this period
+
+    // A later period: the supply was extended, then runs low again.
+    await db.query(`update public.renewal_requests set created_at = now() - interval '60 days' where prescription_id = $1`, [prescription])
+    await db.query(`select private.run_supply_alerts()`)
+    const [next] = await pending()
+    expect(next).toBeDefined()
+
+    await db.as(clinicOwner, () => db.query(`select public.portal_respond_renewal($1, 'decline', 'Rendez-vous requis')`, [next]))
+    await db.query(`select private.run_supply_alerts()`)
+    expect(await pending()).toEqual([]) // declined this period: not asked again
+  })
+})
+
+describe('cancelling a confirmation request', () => {
+  it('the patient can cancel it while the clinic has not answered, then ask again', async () => {
+    const rx = (
+      await one<{ id: string }>(
+        patient,
+        `insert into public.prescriptions (user_id, medication_name, dosage, frequency, start_date, dose_times)
+         values ($1, 'Atorvastatin', '20', 'daily', current_date - 10, '{21:00}') returning id`,
+        [patient],
+      )
+    ).id
+    const request = (await one<{ id: string }>(patient, `select public.request_prescription_confirmation($1, $2) as id`, [rx, clinic])).id
+    expect(await fails(stranger, `select public.cancel_confirmation_request($1)`, [request])).toMatch(/request not found/)
+
+    await db.as(patient, () => db.query(`select public.cancel_confirmation_request($1)`, [request]))
+    expect(await db.query(`select status from public.prescription_confirmations where id = $1`, [request])).toEqual([{ status: 'cancelled' }])
+    expect(await fails(clinicOwner, `select public.portal_respond_confirmation($1, true)`, [request])).toMatch(/already cancelled/)
+    expect(await fails(patient, `select public.cancel_confirmation_request($1)`, [request])).toMatch(/already cancelled/)
+
+    // A new request can be sent afterwards (only one pending at a time).
+    const again = (await one<{ id: string }>(patient, `select public.request_prescription_confirmation($1, $2) as id`, [rx, clinic])).id
+    expect(again).not.toBe(request)
+    await db.query(`delete from public.prescriptions where id = $1`, [rx])
+  })
 })
 
 describe('pharmacy orders', () => {
@@ -165,8 +228,9 @@ describe('pharmacy orders', () => {
 
 describe('withdrawing consent', () => {
   it("cancels pending requests and hides the patient's data from the clinic", async () => {
+    const pendingRenewal = (await one<{ id: string }>(patient, `select public.request_renewal($1) as id`, [prescription])).id
     await db.as(patient, () => db.query(`select public.revoke_consents($1)`, [clinic]))
-    expect(await db.query(`select status from public.renewal_requests where provider_id = $1 and origin = 'automatic'`, [clinic])).toEqual([{ status: 'cancelled' }])
+    expect(await db.query(`select status from public.renewal_requests where id = $1`, [pendingRenewal])).toEqual([{ status: 'cancelled' }])
     expect(await db.as(clinicOwner, () => db.query(`select id from public.portal_list_requests($1)`, [clinic]))).toEqual([])
   })
 })

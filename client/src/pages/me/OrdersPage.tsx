@@ -4,6 +4,7 @@ import { requireUser, supabaseContext } from '@/features/auth/auth.server'
 import { listPrescriptions } from '@/features/prescriptions/prescriptions.server'
 import {
   cancelOrder,
+  cancelRequest,
   listMyRequestsAndOrders,
   listPartners,
   placeOrder,
@@ -71,6 +72,11 @@ export async function action({ request, url, context }: Route.ActionArgs) {
     await cancelOrder(supabase, String(form.get('order_id') ?? ''))
     return { intent, ok: true } satisfies Result
   }
+  if (intent === 'cancel-request') {
+    const kind = form.get('kind') === 'confirmation' ? 'confirmation' : 'renewal'
+    const result = await cancelRequest(supabase, kind, String(form.get('request_id') ?? ''))
+    return result.ok ? ({ intent, ok: true } satisfies Result) : fail(result.error)
+  }
   return fail('generic')
 }
 
@@ -99,6 +105,7 @@ export default function OrdersPage({ loaderData, actionData }: Route.ComponentPr
       <p className="text-ink-2">{t('orders.lead')}</p>
       {actionData?.ok && actionData.intent === 'renew' && <Alert tone="success">{t('orders.sent.renewal')}</Alert>}
       {actionData?.ok && actionData.intent === 'order' && <Alert tone="success">{t('orders.sent.order')}</Alert>}
+      {actionData?.ok && actionData.intent === 'cancel-request' && <Alert tone="success">{t('orders.requestCancelled')}</Alert>}
       {actionData && !actionData.ok && actionData.error && <Alert tone="error">{t(errorKey[actionData.error])}</Alert>}
 
       <section className="space-y-3">
@@ -262,6 +269,16 @@ function RequestList({ requests }: { requests: MyRequest[] }) {
           <div className="flex items-center gap-2">
             {r.origin === 'automatic' && <Badge>{t('orders.automatic')}</Badge>}
             <Badge tone={REQUEST_TONE[r.status] ?? 'neutral'}>{t(`request.status.${r.status}` as MessageKey)}</Badge>
+            {r.status === 'pending' && (
+              <Form method="post">
+                <input type="hidden" name="intent" value="cancel-request" />
+                <input type="hidden" name="kind" value={r.kind} />
+                <input type="hidden" name="request_id" value={r.id} />
+                <Button type="submit" variant="ghost" size="sm">
+                  {t('orders.cancelRequest')}
+                </Button>
+              </Form>
+            )}
           </div>
         </Card>
       ))}

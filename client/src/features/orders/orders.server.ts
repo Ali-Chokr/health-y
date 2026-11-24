@@ -27,6 +27,14 @@ export const requestConfirmation = (supabase: SupabaseClient, prescriptionId: st
 export const requestRenewal = (supabase: SupabaseClient, prescriptionId: string, providerId?: string) =>
   attempt(supabase.rpc('request_renewal', { p_prescription_id: prescriptionId, p_provider_id: providerId ?? null }))
 
+/** Cancels the patient's own pending confirmation or renewal request (refused once the clinic answered). */
+export const cancelRequest = (supabase: SupabaseClient, kind: 'confirmation' | 'renewal', requestId: string) =>
+  attempt(
+    supabase.rpc(kind === 'confirmation' ? 'cancel_confirmation_request' : 'cancel_renewal_request', {
+      p_request_id: requestId,
+    }),
+  )
+
 export const placeOrder = (supabase: SupabaseClient, input: { prescriptionId: string; pharmacyId: string; fulfilment: 'pickup' | 'delivery'; address?: string }) =>
   attempt(
     supabase.rpc('place_medication_order', {
@@ -141,6 +149,7 @@ export async function getConfirmationState(supabase: SupabaseClient, userId: str
   ])
   return {
     pendingWith: ((pending.data as { provider: Named } | null)?.provider ?? null) as Named,
+    pendingRequestId: (pending.data as { id: string } | null)?.id ?? null,
     renewalAlerts: Boolean(alerts.data),
     prescriber: (prescriber.data as Named) ?? null,
   }
@@ -148,7 +157,7 @@ export async function getConfirmationState(supabase: SupabaseClient, userId: str
 
 export type ConfirmationStatus =
   | { state: 'confirmed'; provider: { id: string; name: string } }
-  | { state: 'pending'; provider: { id: string; name: string } }
+  | { state: 'pending'; provider: { id: string; name: string }; requestId: string }
   | { state: 'none' }
 
 /** Where each prescription stands with the clinics, for the medication list (two queries in all). */
@@ -165,7 +174,7 @@ export async function listConfirmationStatus(
   const [pending, prescribers] = await Promise.all([
     supabase
       .from('prescription_confirmations')
-      .select('prescription_id, provider:providers(id, name)')
+      .select('id, prescription_id, provider:providers(id, name)')
       .eq('status', 'pending')
       .in('prescription_id', prescriptions.map((p) => p.id)),
     prescriberIds.length ? supabase.from('providers').select('id, name').in('id', prescriberIds) : Promise.resolve({ data: [], error: null }),
@@ -178,8 +187,10 @@ export async function listConfirmationStatus(
     const prescriber = p.source === 'partner_confirmed' && p.prescriber_provider_id ? names.get(p.prescriber_provider_id) : undefined
     if (prescriber) status[p.id] = { state: 'confirmed', provider: prescriber }
   }
-  for (const row of pending.data as unknown as { prescription_id: string; provider: { id: string; name: string } | null }[]) {
-    if (row.provider && status[row.prescription_id]?.state === 'none') status[row.prescription_id] = { state: 'pending', provider: row.provider }
+  for (const row of pending.data as unknown as { id: string; prescription_id: string; provider: { id: string; name: string } | null }[]) {
+    if (row.provider && status[row.prescription_id]?.state === 'none') {
+      status[row.prescription_id] = { state: 'pending', provider: row.provider, requestId: row.id }
+    }
   }
   return status
 }

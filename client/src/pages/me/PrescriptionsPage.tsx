@@ -5,6 +5,7 @@ import { createPrescription, listMedicationChoices, listPrescriptions } from '@/
 import { invalidFields, prescriptionFormValues, prescriptionInput, shortTime } from '@/features/prescriptions/prescriptions'
 import { PrescriptionForm } from '@/features/prescriptions/PrescriptionForm'
 import {
+  cancelRequest,
   listConfirmationStatus,
   listPartners,
   requestConfirmation,
@@ -39,7 +40,7 @@ export async function loader({ url, context }: Route.LoaderArgs) {
   return { prescriptions, medications, clinics, confirmations, today: zonedDateString(new Date()) }
 }
 
-type ActionResult = { invalid: string[]; added?: true; confirmSent?: true; confirmError?: RequestError }
+type ActionResult = { invalid: string[]; added?: true; confirmSent?: true; confirmCancelled?: true; confirmError?: RequestError }
 const reply = (result: ActionResult) => result
 
 export async function action({ request, url, context }: Route.ActionArgs) {
@@ -50,6 +51,11 @@ export async function action({ request, url, context }: Route.ActionArgs) {
   if (form.get('intent') === 'request-confirmation') {
     const result = await requestConfirmation(supabase, String(form.get('prescription_id') ?? ''), String(form.get('provider_id') ?? ''))
     return result.ok ? reply({ invalid: [], confirmSent: true }) : data(reply({ invalid: [], confirmError: result.error }), { status: 400 })
+  }
+
+  if (form.get('intent') === 'cancel-confirmation') {
+    const result = await cancelRequest(supabase, 'confirmation', String(form.get('request_id') ?? ''))
+    return result.ok ? reply({ invalid: [], confirmCancelled: true }) : data(reply({ invalid: [], confirmError: result.error }), { status: 400 })
   }
 
   const parsed = prescriptionInput.safeParse(prescriptionFormValues(form))
@@ -71,6 +77,7 @@ export default function PrescriptionsPage({ loaderData, actionData }: Route.Comp
     <div className="space-y-6">
       {added && <Alert tone="success">{t('me.prescriptions.saved')}</Alert>}
       {actionData?.confirmSent && <Alert tone="success">{t('rx.confirm.sent')}</Alert>}
+      {actionData?.confirmCancelled && <Alert tone="success">{t('orders.requestCancelled')}</Alert>}
       {actionData?.confirmError && (
         <Alert tone="error">{t(actionData.confirmError === 'duplicate' ? 'orders.error.duplicate' : 'orders.error.generic')}</Alert>
       )}
@@ -160,10 +167,17 @@ function Confirmation({ prescriptionId, status, clinics }: { prescriptionId: str
   }
   if (status.state === 'pending') {
     return (
-      <p className="flex flex-wrap items-center gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge tone="warning">{t('rx.list.pending')}</Badge>
         <span className="text-ink-2">{status.provider.name}</span>
-      </p>
+        <Form method="post">
+          <input type="hidden" name="intent" value="cancel-confirmation" />
+          <input type="hidden" name="request_id" value={status.requestId} />
+          <Button type="submit" variant="ghost" size="sm">
+            {t('orders.cancelRequest')}
+          </Button>
+        </Form>
+      </div>
     )
   }
 

@@ -14,7 +14,14 @@ import { useI18n } from '@/i18n/context'
 import { localeFromMatches } from '@/i18n/meta'
 import { createTranslator } from '@/i18n/translator'
 import { zonedDateString } from '@/utils/time'
-import { getConfirmationState, listPartners, requestConfirmation, setRenewalAlerts, type RequestError } from '@/features/orders/orders.server'
+import {
+  cancelRequest,
+  getConfirmationState,
+  listPartners,
+  requestConfirmation,
+  setRenewalAlerts,
+  type RequestError,
+} from '@/features/orders/orders.server'
 import { Button } from '@/components/ui/Button'
 import { Alert, Badge, Card, SectionTitle } from '@/components/ui/Card'
 import { Checkbox, Field, Select } from '@/components/ui/Field'
@@ -38,7 +45,7 @@ export const meta: Route.MetaFunction = ({ data: page, matches }) => {
   return [{ title: `${page?.prescription.medication_name ?? t('me.prescriptions.title')} · ${t('app.name')}` }]
 }
 
-type EditResult = { invalid: string[]; notice?: 'rx.confirm.sent' | 'rx.alerts.enabled'; error?: RequestError }
+type EditResult = { invalid: string[]; notice?: 'rx.confirm.sent' | 'rx.alerts.enabled' | 'orders.requestCancelled'; error?: RequestError }
 
 export async function action({ request, params, url, context }: Route.ActionArgs) {
   const user = requireUser({ url, context })
@@ -53,6 +60,12 @@ export async function action({ request, params, url, context }: Route.ActionArgs
   if (intent === 'request-confirmation') {
     const result = await requestConfirmation(supabase, params.id, String(form.get('provider_id') ?? ''))
     return result.ok ? ({ invalid: [], notice: 'rx.confirm.sent' } as EditResult) : data<EditResult>({ invalid: [], error: result.error }, { status: 400 })
+  }
+  if (intent === 'cancel-confirmation') {
+    const result = await cancelRequest(supabase, 'confirmation', String(form.get('request_id') ?? ''))
+    return result.ok
+      ? ({ invalid: [], notice: 'orders.requestCancelled' } as EditResult)
+      : data<EditResult>({ invalid: [], error: result.error }, { status: 400 })
   }
   if (intent === 'alerts-on' || intent === 'alerts-off') {
     await setRenewalAlerts(supabase, String(form.get('provider_id') ?? ''), intent === 'alerts-on')
@@ -109,7 +122,18 @@ export default function PrescriptionEditPage({ loaderData, actionData }: Route.C
             <p className="text-xs text-ink-3">{t('rx.unconfirmedOnEdit')}</p>
           </>
         ) : confirmation.pendingWith ? (
-          <p>{t('rx.confirm.pending', { provider: confirmation.pendingWith.name })}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p>{t('rx.confirm.pending', { provider: confirmation.pendingWith.name })}</p>
+            {confirmation.pendingRequestId && (
+              <Form method="post">
+                <input type="hidden" name="intent" value="cancel-confirmation" />
+                <input type="hidden" name="request_id" value={confirmation.pendingRequestId} />
+                <Button type="submit" variant="ghost" size="sm">
+                  {t('orders.cancelRequest')}
+                </Button>
+              </Form>
+            )}
+          </div>
         ) : (
           <>
             <p className="text-sm text-ink-2">{t('rx.confirm.why')}</p>

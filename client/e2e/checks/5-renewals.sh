@@ -39,6 +39,21 @@ check "clinic renews" "$(is "$(status)" 200)"
 sign_in pat@example.com
 req GET /me/orders
 check "the renewal shows as renewed" "$(body_has '>Renouvelée<')"
+check "an answered request can't be cancelled" "$(grep -o 'name="intent" value="cancel-request"' "$OUT/last.body" | wc -l | grep -qx 0; echo $?)"
+
+# Cancelling a pending renewal request (sent to the pharmacy this time)
+req POST /me/orders --data-urlencode intent=renew --data-urlencode "prescription_id=$RX" --data-urlencode "provider_id=$PHARMACY"
+check "a pending request offers 'Annuler la demande'" "$(grep -q 'Annuler la demande' "$OUT/last.body" && grep -q 'name="kind" value="renewal"' "$OUT/last.body"; echo $?)"
+PENDING_REN=$(grep -o 'name="kind" value="renewal"/><input type="hidden" name="request_id" value="[0-9a-f-]*"' "$OUT/last.body" | head -1 | sed 's|.*value="||; s|"||')
+req POST /me/orders --data-urlencode intent=cancel-request --data-urlencode kind=renewal --data-urlencode "request_id=$PENDING_REN"
+check "the patient cancels it" "$([ "$(status)" = 200 ] && grep -q 'Demande annulée' "$OUT/last.body" && grep -q '>Annulée<' "$OUT/last.body"; echo $?)"
+req POST /me/orders --data-urlencode intent=cancel-request --data-urlencode kind=renewal --data-urlencode "request_id=$PENDING_REN"
+check "cancelling it twice is refused" "$(is "$(status)" 400)"
+sign_in admin@example.com
+req GET "/portal/$PHARMACY/requests"
+check "the pharmacy sees it as cancelled, with nothing to answer" "$(grep -q '>Annulée<' "$OUT/last.body" && ! grep -q "name=\"id\" value=\"$PENDING_REN\"" "$OUT/last.body"; echo $?)"
+sign_in pat@example.com
+req GET /me/orders
 req POST /me/orders --data-urlencode intent=order --data-urlencode "prescription_id=$RX" --data-urlencode "pharmacy_id=$PHARMACY" --data-urlencode fulfilment=pickup
 check "order sent to the partner pharmacy" "$(body_has 'Commande envoyée à la pharmacie')"
 req POST /me/orders --data-urlencode intent=order --data-urlencode "prescription_id=$RX" --data-urlencode "pharmacy_id=$PHARMACY" --data-urlencode fulfilment=pickup

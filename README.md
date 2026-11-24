@@ -15,7 +15,7 @@ French first, English second. The product plan, the decisions behind it and the 
 | Search assistant (`/assistant`) | everyone (rate-limited) | Describe your situation. Emergency signs are checked first and show 911, 988, the Poison Centre and 811. Otherwise it suggests kinds of care, using Claude, or keyword matching when Claude isn't set up. |
 | My Health (`/me`) | account | Prescriptions with dose times, today's doses, adherence, missed-dose and running-low reminders, saved places, appointments, renewals and orders, notifications, privacy (consents, data export, account deletion). |
 | Booking | account + partner clinic | Book a slot the clinic published; the clinic confirms or declines it. |
-| Renewals and orders | account + partner clinic or pharmacy | Ask the clinic to confirm a prescription, request renewals (automatically when supply runs low, if the patient allows it), and order from a partner pharmacy for pickup or delivery. Only clinic-confirmed prescriptions can be renewed or ordered. |
+| Renewals and orders | account + partner clinic or pharmacy | Ask the clinic to confirm a prescription, request renewals (automatically when supply runs low, if the patient allows it), and order from a partner pharmacy for pickup or delivery. Pending requests and orders can be cancelled. Only clinic-confirmed prescriptions can be renewed or ordered. |
 | Partner portal (`/portal`) | verified clinic and pharmacy staff | Manage the listing, hours and services, time slots, bookings, confirmation and renewal requests, and orders. |
 | Admin (`/admin`) | admins | Review "report a mistake" submissions and requests to manage a listing. |
 
@@ -41,7 +41,7 @@ npm run demo                                     # in client/; then open http://
 
 ### 1. Set up the database
 
-In the Supabase SQL editor, run each file in [server/supabase/migrations/](server/supabase/migrations/) in order, from `001` to `012`. Skip any you've already applied.
+In the Supabase SQL editor, run each file in [server/supabase/migrations/](server/supabase/migrations/) in order, from `001` to `013`. Skip any you've already applied.
 
 Then load the demo data, in this order:
 
@@ -174,6 +174,7 @@ server/
 | `010_my_bookings_and_service_details` | Patients keep seeing the time of the slots they booked (before, a booked slot disappeared and the appointment was listed as past). The API no longer shows who created a slot. Each place can describe each of its services in French and English, from the portal. Run `seeds/synthetic_directory.sql` again afterwards to get the demo descriptions. |
 | `011_log_doses_early` | A dose can be marked taken or skipped at any time on its day, not only from 12 hours before it's due. |
 | `012_adherence_counts_logged_doses` | Adherence counts a dose as soon as it's logged, even before its time. A dose not logged still counts only an hour after it was due, as missed. |
+| `013_cancel_requests` | Patients can cancel a pending confirmation or renewal request. The daily job no longer sends a new automatic renewal request in the same low-supply period after one was cancelled, declined or answered "appointment needed". |
 
 How to write a migration or a server function: [server/supabase/README.md](server/supabase/README.md).
 

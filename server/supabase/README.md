@@ -1,6 +1,6 @@
 # Database and server logic
 
-Migrations live in `migrations/` and run in filename order (`001_…` to `012_…`). Seeds live in `seeds/`. The [main README](../../README.md#database) lists what each migration adds and the order to load the seeds.
+Migrations live in `migrations/` and run in filename order (`001_…` to `013_…`). Seeds live in `seeds/`. The [main README](../../README.md#database) lists what each migration adds and the order to load the seeds.
 
 ## Where business rules live
 
@@ -103,7 +103,7 @@ Migration 006 schedules two `pg_cron` jobs, if the extension is available:
 | Job | When | Runs |
 |---|---|---|
 | `health-y-dose-reminders` | every 15 minutes | `private.run_dose_reminders()`: one reminder for each dose not logged 1 to 3 hours after its time (Montréal time). |
-| `health-y-supply-alerts` | daily at 13:00 UTC | `private.run_supply_alerts()`: warns patients whose supply ends within 7 days and, for confirmed prescriptions whose patient allowed it (migration 008), sends a renewal request to the prescribing clinic. |
+| `health-y-supply-alerts` | daily at 13:00 UTC | `private.run_supply_alerts()`: warns patients whose supply ends within 7 days and, for confirmed prescriptions whose patient allowed it (migration 008), sends a renewal request to the prescribing clinic: once per low-supply period, and not again after the patient cancelled it or the clinic declined it (migration 013). |
 
 Both are safe to run again: notifications have a dedupe key, and a prescription can have only one pending renewal request.
 
