@@ -21,7 +21,22 @@ French first, English second. The product plan, the decisions behind it and the 
 
 ## Quick start
 
-You need Node.js 20.6 or newer (22 recommended) and a Supabase project. For real patient data, use the Canada (Central) region.
+You need Node.js 20.6 or newer (22 recommended). The demo needs nothing else. The real setup also needs a Supabase project; for real patient data, use the Canada (Central) region.
+
+### Just looking? Run the demo
+
+The demo runs the app against a local stand-in for Supabase, with every migration and the demo data. Everything stays on your computer, and it doesn't use your Supabase project or Claude.
+
+```bash
+cd server && npm ci && cd ../client && npm ci   # once
+npm run demo                                     # in client/; then open http://localhost:3000
+```
+
+- **Accounts:** `pat@example.com` (a patient with medications, a week of doses and a booking) and `admin@example.com` (an admin who also runs the clinic Pat booked and a partner pharmacy). The password for both is `right-password`.
+- **Emails aren't sent:** sign-up and password reset links appear in the terminal. Open them in the browser you made the request from.
+- **Search assistant:** it uses keyword matching, since the demo has no Claude key.
+- **Data:** everything is in memory. Ctrl+C stops the demo and resets it.
+- **Rebuild:** `npm run demo -- --no-build` skips the build. Logs are in `client/logs/`.
 
 ### 1. Set up the database
 
@@ -92,6 +107,8 @@ In `client/`:
 | `npm run lint` | ESLint. |
 | `npm run type-check` | Generates the route types, then runs TypeScript. |
 | `npm run test` | Unit tests (Vitest). |
+| `npm run test:e2e` | End-to-end checks (see [Testing](#testing)). Needs bash and curl (Git Bash on Windows). |
+| `npm run demo` | The app with demo data on a local Supabase stand-in (see [Run the demo](#just-looking-run-the-demo)). |
 | `npm run smoke:supabase`, `npm run smoke:supabase:full` | Check a real Supabase project (read-only, or with a test account). |
 
 In `server/`:
@@ -99,6 +116,7 @@ In `server/`:
 | Command | Does |
 |---|---|
 | `npm test` | Applies every migration to a real Postgres running inside Node (PGlite), then tests the access rules and server functions. No Docker or Supabase project needed. |
+| `npm run stand-in` | Starts only the local Supabase stand-in used by the demo and the end-to-end checks (`local/stand-in.mjs`). |
 | `npm run seed:generate` | Regenerates `004_reference_data.sql` and `seeds/synthetic_directory.sql` from `seeds/generate-synthetic.mjs`. Add `-- --check` to only check they're up to date (CI does). |
 
 ## Architecture
@@ -130,11 +148,13 @@ client/
   src/components/       layout and shared UI (components/ui)
   src/i18n/             French and English messages, formatting helpers
   src/utils/            settings, Supabase clients, rate limiting, time helpers
-  scripts/              Supabase smoke check, CI helper
+  scripts/              the demo launcher, Supabase smoke check, CI helper
+  e2e/                  end-to-end checks (checks/), their runner and starting data
 server/
   supabase/migrations/  the database, applied in order
   supabase/seeds/       demo data and its generator
   tests/                database tests
+  local/                the local Supabase stand-in, and the demo accounts' data
 ```
 
 ## Database
@@ -167,6 +187,7 @@ This also removes the demo listings' services, hours, slots, bookings, saved pla
 
 - **App:** `npm run test` in `client/` (unit tests), plus `npm run lint` and `npm run type-check`.
 - **Database:** `npm test` in `server/`. Every migration runs on a real Postgres, then the tests check who can read and change what, every server function, and that no internal function can be called from the API.
+- **End to end:** `npm run test:e2e` in `client/` builds the app and runs it against the local Supabase stand-in (`server/local/stand-in.mjs`), then drives it with curl like a browser without JavaScript. About 200 checks cover sign-in and password reset, search, the information hub, My Health, booking, the partner portal, renewals and orders, and the assistant, with a Claude stand-in. Pages and logs from the last run are in `client/e2e/out/`. The checks build on each other, so run them in order. The stand-in covers only what the app uses; check real changes against a staging Supabase project too.
 - **CI:** [client-ci.yml](.github/workflows/client-ci.yml) runs the app checks and the build; [server-ci.yml](.github/workflows/server-ci.yml) runs the database tests and checks that the generated seed is up to date.
 
 ## Troubleshooting

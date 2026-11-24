@@ -8,7 +8,8 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "seed:generate": "node ./supabase/seeds/generate-synthetic.mjs"
+    "seed:generate": "node ./supabase/seeds/generate-synthetic.mjs",
+    "stand-in": "node ./local/stand-in.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.3.15",

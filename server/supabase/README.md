@@ -114,3 +114,5 @@ In the Supabase SQL editor, run each file in `migrations/` that isn't applied ye
 ## Tests
 
 `npm test` in `server/` creates a fresh Postgres (PGlite, running inside Node), adds the parts of Supabase the migrations rely on (`tests/support/supabase-bootstrap.sql`: the `anon` and `authenticated` roles, `auth.users`, `auth.uid()`), applies every migration and the seeds, and runs the tests. `db.as(userId, fn)` runs queries as that signed-in user, or as a visitor with `null`, so RLS applies just as it does through the API.
+
+The demo and the end-to-end checks (`npm run demo` and `npm run test:e2e` in `client/`) run on `local/stand-in.mjs`. It's a local stand-in for Supabase that loads every migration in `migrations/` on start, so a new migration needs no extra step there. It copies only the parts of Supabase Auth and the Data API that the app uses. If the app starts using another one (a new filter, an auth endpoint), add it to the stand-in.
