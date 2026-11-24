@@ -9,6 +9,7 @@ import {
   logDose,
   type DoseSlot,
 } from '@/features/prescriptions/prescriptions.server'
+import { groupByMedication, type MedicationDay } from '@/features/prescriptions/doses'
 import { listNotifications } from '@/features/me/me.server'
 import { describeNotification } from '@/features/notifications/notifications'
 import { useI18n } from '@/i18n/context'
@@ -68,8 +69,10 @@ const STATUS_TONE: Record<DoseSlot['status'], BadgeTone> = {
 
 export default function MeOverviewPage({ loaderData }: Route.ComponentProps) {
   const i18n = useI18n()
-  const { t, date } = i18n
+  const { t, date, intlLocale } = i18n
   const { schedule, adherence, runningLow, notifications, hasPrescriptions } = loaderData
+  const days = groupByMedication(schedule, intlLocale)
+  const allDone = days.length > 0 && days.every((day) => day.current === null)
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
@@ -85,11 +88,14 @@ export default function MeOverviewPage({ loaderData }: Route.ComponentProps) {
               )}
             </EmptyState>
           ) : (
-            <ul className="divide-y divide-line">
-              {schedule.map((slot) => (
-                <DoseRow key={`${slot.prescription_id}-${slot.scheduled_for}`} slot={slot} />
-              ))}
-            </ul>
+            <>
+              {allDone && <p className="text-sm font-medium text-success">✓ {t('me.today.everythingDone')}</p>}
+              <ul className="divide-y divide-line">
+                {days.map((day) => (
+                  <MedicationToday key={day.prescriptionId} day={day} />
+                ))}
+              </ul>
+            </>
           )}
         </Card>
 
@@ -142,47 +148,101 @@ export default function MeOverviewPage({ loaderData }: Route.ComponentProps) {
   )
 }
 
-function DoseRow({ slot }: { slot: DoseSlot }) {
+const DOT: Record<DoseSlot['status'], string> = {
+  taken: 'bg-success',
+  skipped: 'bg-warning',
+  missed: 'bg-error',
+  due: 'bg-accent',
+  pending: 'border border-ink-3',
+}
+
+/**
+ * One medication today: the dose to act on now (later ones wait until it's logged), a dot per
+ * dose for the day's progress, and every dose behind "Voir les prises d'aujourd'hui".
+ */
+function MedicationToday({ day }: { day: MedicationDay }) {
+  const { t, tp, time } = useI18n()
+  return (
+    <li className="space-y-3 py-4 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-ink-1">{day.medicationName}</h3>
+          <p className="text-xs text-ink-3">
+            {day.dosage} {t(`me.unit.${day.unit}` as MessageKey)}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="flex gap-1" aria-hidden="true">
+            {day.doses.map((dose) => (
+              <span
+                key={dose.scheduled_for}
+                title={`${time(dose.scheduled_for)} · ${t(`me.dose.status.${dose.status}` as MessageKey)}`}
+                className={`h-2.5 w-2.5 rounded-full ${DOT[dose.status]}`}
+              />
+            ))}
+          </span>
+          <span className="text-xs text-ink-2">{t('me.today.progress', { logged: day.logged, total: day.doses.length })}</span>
+        </div>
+      </div>
+
+      {day.current ? (
+        <DoseRow slot={day.current} current />
+      ) : (
+        <p className="text-sm font-medium text-success">✓ {t('me.today.allDone')}</p>
+      )}
+      {day.missedEarlier > 0 && <p className="text-xs font-medium text-error">{tp('me.today.missedEarlier', day.missedEarlier)}</p>}
+
+      {day.doses.length > 1 && (
+        <details>
+          <summary className="cursor-pointer text-sm text-accent-strong">{tp('me.today.allDoses', day.doses.length)}</summary>
+          <ul className="mt-2 divide-y divide-line rounded-lg bg-surface-2 px-3">
+            {day.doses.map((dose) => (
+              <DoseRow key={dose.scheduled_for} slot={dose} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </li>
+  )
+}
+
+/** A dose's time and status, with the buttons to log it (or change what was logged). */
+function DoseRow({ slot, current = false }: { slot: DoseSlot; current?: boolean }) {
   const { t, time } = useI18n()
   const fetcher = useFetcher<{ intent: string; ok: boolean }>()
   const busy = fetcher.state !== 'idle'
   const logged = slot.status === 'taken' || slot.status === 'skipped'
   const failed = fetcher.state === 'idle' && fetcher.data?.ok === false
+  const Tag = current ? 'div' : 'li'
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+    <Tag
+      className={`flex flex-wrap items-center justify-between gap-3 ${current ? 'rounded-lg border border-line bg-surface-0 px-3 py-2.5' : 'py-2.5'}`}
+    >
       <div className="flex items-center gap-3">
-        <span className="w-16 font-mono text-sm text-ink-2">{time(slot.scheduled_for)}</span>
-        <div>
-          <p className="font-medium">{slot.medication_name}</p>
-          <p className="text-xs text-ink-3">
-            {slot.dosage} {t(`me.unit.${slot.unit}` as MessageKey)}
-          </p>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
+        <span className={current ? 'font-mono text-lg font-semibold text-ink-1' : 'w-16 font-mono text-sm text-ink-2'}>{time(slot.scheduled_for)}</span>
         <Badge tone={STATUS_TONE[slot.status]}>{t(`me.dose.status.${slot.status}` as MessageKey)}</Badge>
-        <fetcher.Form method="post" className="flex gap-1">
-          <input type="hidden" name="prescription_id" value={slot.prescription_id} />
-          <input type="hidden" name="scheduled_for" value={slot.scheduled_for} />
-          {slot.status !== 'taken' && (
-            <Button type="submit" name="status" value="taken" size="sm" variant={logged ? 'ghost' : 'primary'} disabled={busy}>
-              {t(slot.status === 'missed' ? 'me.dose.tookLate' : 'me.dose.markTaken')}
-            </Button>
-          )}
-          {slot.status !== 'skipped' && (
-            <Button type="submit" name="status" value="skipped" size="sm" variant="ghost" disabled={busy}>
-              {t('me.dose.markSkipped')}
-            </Button>
-          )}
-        </fetcher.Form>
       </div>
+      <fetcher.Form method="post" className="flex gap-1">
+        <input type="hidden" name="prescription_id" value={slot.prescription_id} />
+        <input type="hidden" name="scheduled_for" value={slot.scheduled_for} />
+        {slot.status !== 'taken' && (
+          <Button type="submit" name="status" value="taken" size="sm" variant={current && !logged ? 'primary' : 'ghost'} disabled={busy}>
+            {t(slot.status === 'missed' ? 'me.dose.tookLate' : 'me.dose.markTaken')}
+          </Button>
+        )}
+        {slot.status !== 'skipped' && (
+          <Button type="submit" name="status" value="skipped" size="sm" variant="ghost" disabled={busy}>
+            {t('me.dose.markSkipped')}
+          </Button>
+        )}
+      </fetcher.Form>
       {failed && (
         <p role="alert" className="w-full text-right text-xs font-medium text-error">
           {t('me.dose.error')}
         </p>
       )}
-    </li>
+    </Tag>
   )
 }
 

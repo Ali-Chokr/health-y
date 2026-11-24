@@ -52,9 +52,14 @@ adherence_week() { grep -o '[0-9]* prises · [0-9]* sautées · [0-9]* manquées
 count_of() { echo "$1" | awk -v word="$2" '{ for (i = 2; i <= NF; i++) if ($i == word) print $(i - 1) }'; } # "3 prises · …" prises -> 3
 req GET /me
 ADH0="$(adherence_week)"
-LAST_RX=$(grep -o 'name="prescription_id" value="[0-9a-f-]*"' "$OUT/last.body" | tail -1 | sed 's|.*value="||; s|"||')
-LAST_AT=$(grep -o 'name="scheduled_for" value="[^"]*"' "$OUT/last.body" | tail -1 | sed 's|.*value="||; s|"||')
-check "the day's last dose is the 22:30 one" "$(case "$LAST_AT" in *T03:30:00+00:00|*T02:30:00+00:00) echo 0;; *) echo 1;; esac)"
+# The overview: one card per medication, showing only the dose to act on now.
+CARD="$(cat "$OUT/last.body")"; CARD="${CARD#*Melatonine E2E</h3>}"; CARD="${CARD%%</details>*}"
+check "each medication has its own card with its day's progress" "$(printf '%s' "$CARD" | grep -q '0 sur 2 faites'; echo $?)"
+check "with 07:15 not logged yet, the card shows it, not 22:30" "$(printf '%s' "$CARD" | grep -o 'font-mono text-lg font-semibold text-ink-1">[^<]*' | head -1 | grep -q '07 h 15'; echo $?)"
+check "every dose of the day is behind 'Voir les 2 prises'" "$(printf '%s' "$CARD" | grep -q 'Voir les 2 prises'; echo $?)"
+LAST_RX="${EDIT##*/}"
+LAST_AT=$(grep -o 'name="scheduled_for" value="[^"]*T0[23]:30:00+00:00"' "$OUT/last.body" | head -1 | sed 's|.*value="||; s|"||')
+check "the 22:30 dose can be found in that list" "$([ -n "$LAST_AT" ]; echo $?)"
 req POST "/me?index" --data-urlencode "prescription_id=$LAST_RX" --data-urlencode "scheduled_for=$LAST_AT" --data-urlencode status=taken
 check "it can be marked taken ahead of time" "$(is "$(status)" 200)"
 req GET /me
