@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTranslator } from './translator'
+import { createTranslator, plainSpaces } from './translator'
 
 describe('translator', () => {
   it('fills placeholders and formats numbers', () => {
@@ -20,6 +20,13 @@ describe('translator', () => {
     expect(fr.date('2026-11-13T03:00:00Z')).toBe('12 nov. 2026')
     expect(fr.date('2026-11-13T15:00:00Z', { weekday: 'long', day: 'numeric', month: 'long' })).toBe('vendredi 13 novembre')
     expect(createTranslator('en').time('2026-11-13T15:05:00Z')).toBe('10:05 a.m.')
+  })
+
+  it('uses plain spaces whatever version of the locale data formats the value', () => {
+    const [noBreak, narrowNoBreak] = [String.fromCharCode(0xa0), String.fromCharCode(0x202f)]
+    expect(plainSpaces(`1,2${noBreak}km`)).toBe('1,2 km')
+    expect(plainSpaces(`10:30${narrowNoBreak}AM`)).toBe('10:30 AM')
+    expect(plainSpaces('18 nov. 2026, 10 h 30')).toBe('18 nov. 2026, 10 h 30')
   })
 
   it('formats distances', () => {

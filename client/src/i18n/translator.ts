@@ -41,7 +41,7 @@ export function createTranslator(locale: Locale): Translator {
       ? template.replace(/\{(\w+)\}/g, (match, name: string) => {
           const value = params[name]
           if (value === undefined) return match
-          return typeof value === 'number' ? numberFormat.format(value) : value
+          return typeof value === 'number' ? plainSpaces(numberFormat.format(value)) : value
         })
       : template
 
@@ -56,19 +56,39 @@ export function createTranslator(locale: Locale): Translator {
       return t(`${key}.${form}` as MessageKey, { count, ...params })
     },
     date: (value, options) =>
-      new Intl.DateTimeFormat(intlLocale, {
-        // Intl refuses dateStyle together with individual fields (weekday, month, …).
-        ...(options && FIELD_OPTIONS.some((field) => field in options) ? {} : { dateStyle: 'medium' }),
-        timeZone: TIME_ZONE,
-        ...options,
-      }).format(toDate(value)),
-    time: (value) => new Intl.DateTimeFormat(intlLocale, { timeStyle: 'short', timeZone: TIME_ZONE }).format(toDate(value)),
-    dateTime: (value) =>
-      new Intl.DateTimeFormat(intlLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: TIME_ZONE }).format(
-        toDate(value),
+      plainSpaces(
+        new Intl.DateTimeFormat(intlLocale, {
+          // Intl refuses dateStyle together with individual fields (weekday, month, …).
+          ...(options && FIELD_OPTIONS.some((field) => field in options) ? {} : { dateStyle: 'medium' }),
+          timeZone: TIME_ZONE,
+          ...options,
+        }).format(toDate(value)),
       ),
-    number: (value, options) => new Intl.NumberFormat(intlLocale, options).format(value),
+    time: (value) => plainSpaces(new Intl.DateTimeFormat(intlLocale, { timeStyle: 'short', timeZone: TIME_ZONE }).format(toDate(value))),
+    dateTime: (value) =>
+      plainSpaces(
+        new Intl.DateTimeFormat(intlLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: TIME_ZONE }).format(
+          toDate(value),
+        ),
+      ),
+    number: (value, options) => plainSpaces(new Intl.NumberFormat(intlLocale, options).format(value)),
     km: (value) =>
-      new Intl.NumberFormat(intlLocale, { style: 'unit', unit: 'kilometer', maximumFractionDigits: 1 }).format(value),
+      plainSpaces(
+        new Intl.NumberFormat(intlLocale, { style: 'unit', unit: 'kilometer', maximumFractionDigits: 1 }).format(value),
+      ),
   }
 }
+
+/**
+ * Intl puts a regular, a no-break (U+00A0) or a narrow no-break (U+202F) space between a number
+ * and its unit or AM/PM, depending on the version of its locale data. The server and each
+ * browser can have different versions, so a page rendered with one and hydrated with the other
+ * would differ by one invisible character, and React would re-render it all. One kind of space
+ * everywhere.
+ */
+export function plainSpaces(text: string): string {
+  return text.replace(NO_BREAK_SPACES, ' ')
+}
+
+// U+00A0 and U+202F, written as codes so the source has no invisible characters.
+const NO_BREAK_SPACES = new RegExp(`[${String.fromCharCode(0xa0, 0x202f)}]`, 'g')

@@ -2,7 +2,12 @@
 # Build from client/:  docker build -t health-y .
 # Settings come from the environment at runtime (see .env.example); none are built in.
 
-FROM node:24-alpine AS build
+FROM node:24-alpine AS base
+# The npm version package.json pins ("packageManager") and CI uses. The npm bundled with newer
+# Node releases reads package-lock.json differently and refuses it.
+RUN npm install -g npm@11.6.2
+
+FROM base AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -10,7 +15,7 @@ COPY . .
 RUN npm run build
 
 # Only what the server needs at runtime.
-FROM node:24-alpine AS runtime-deps
+FROM base AS runtime-deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force

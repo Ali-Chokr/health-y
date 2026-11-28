@@ -17,7 +17,7 @@ import { CLIC_SANTE_SERVICES, OFFICIAL_LINKS, RVSQ_SERVICES } from '@/features/d
 import { CoverageBadge } from '@/features/directory/components/CoverageBadge'
 import { useI18n } from '@/i18n/context'
 import { localeFromMatches } from '@/i18n/meta'
-import { createTranslator } from '@/i18n/translator'
+import { createTranslator, plainSpaces } from '@/i18n/translator'
 import type { MessageKey } from '@/i18n/messages'
 import { clientKey, rateLimit } from '@/utils/rateLimit.server'
 import { formResult } from '@/utils/formResult'
@@ -357,7 +357,9 @@ function OnlineBooking({ providerId, slots }: { providerId: string; slots: Slot[
 
 function formatTime(hhmm: string, intlLocale: string): string {
   const [h, m] = hhmm.split(':').map(Number) as [number, number]
-  return new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(Date.UTC(2026, 0, 1, h % 24, m))
+  return plainSpaces(
+    new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).format(Date.UTC(2026, 0, 1, h % 24, m)),
+  )
 }
 
 function formatRange(h: OpeningHours, intlLocale: string, t: (key: MessageKey) => string): string {
