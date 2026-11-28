@@ -1,0 +1,18 @@
+{
+  "name": "health-y-server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "npm@11.6.2",
+  "description": "Database migrations, seeds and their tests (PGlite: real Postgres in WebAssembly, no Docker needed).",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "seed:generate": "node ./supabase/seeds/generate-synthetic.mjs",
+    "stand-in": "node ./local/stand-in.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.15",
+    "vitest": "4.1.6"
+  }
+}

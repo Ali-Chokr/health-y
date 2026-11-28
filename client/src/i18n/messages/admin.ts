@@ -1,0 +1,36 @@
+import { defineMessages } from '../define'
+
+export const admin = defineMessages({
+  fr: {
+    'admin.title': 'Administration',
+    'admin.nav.reports': 'Signalements',
+    'admin.nav.claims': 'Demandes de partenariat',
+    'admin.reports.title': 'Signalements',
+    'admin.reports.description': 'Erreurs signalées par les visiteurs dans les fiches du répertoire.',
+    'admin.reports.empty': 'Aucun signalement dans cette liste.',
+    'admin.reports.status.open': 'À traiter',
+    'admin.reports.status.resolved': 'Corrigés',
+    'admin.reports.status.dismissed': 'Rejetés',
+    'admin.reports.reported': 'Signalé le {date}',
+    'admin.reports.note': 'Note interne',
+    'admin.reports.resolve': 'Marquer comme corrigé',
+    'admin.reports.dismiss': 'Rejeter',
+    'admin.reports.closedOn': 'Traité le {date}',
+  },
+  en: {
+    'admin.title': 'Admin',
+    'admin.nav.reports': 'Reports',
+    'admin.nav.claims': 'Partner requests',
+    'admin.reports.title': 'Reports',
+    'admin.reports.description': 'Mistakes reported by visitors in directory listings.',
+    'admin.reports.empty': 'No reports in this list.',
+    'admin.reports.status.open': 'Open',
+    'admin.reports.status.resolved': 'Fixed',
+    'admin.reports.status.dismissed': 'Dismissed',
+    'admin.reports.reported': 'Reported {date}',
+    'admin.reports.note': 'Internal note',
+    'admin.reports.resolve': 'Mark as fixed',
+    'admin.reports.dismiss': 'Dismiss',
+    'admin.reports.closedOn': 'Handled {date}',
+  },
+})

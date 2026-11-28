@@ -1,18 +1,45 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
+/* Design tokens. Component styles live in Tailwind classes or *.module.css files. */
 :root {
   --surface-0: #f4f2ee;
   --surface-1: #ffffff;
   --surface-2: #ece8df;
+  --line: #ddd6c8;
   --ink-1: #1f2a2a;
   --ink-2: #4e5e61;
+  --ink-3: #6b7a7d;
   --accent: #0f766e;
   --accent-strong: #115e59;
+  --accent-soft: #ccfbf1;
   --error: #dc2626;
+  --error-soft: #fee2e2;
   --success: #16a34a;
+  --success-soft: #dcfce7;
+  --warning: #b45309;
+  --warning-soft: #fef3c7;
+  --emergency: #b91c1c;
 }
 
-/* Keep `:root` design tokens here. Feature and layout styles moved
-   into CSS modules (see `src/styles/*.module.css` and feature folders). */
+/* The same tokens as Tailwind colours: bg-surface-1, text-ink-2, border-line, ... */
+@theme inline {
+  --color-surface-0: var(--surface-0);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink-1: var(--ink-1);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-error: var(--error);
+  --color-error-soft: var(--error-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-emergency: var(--emergency);
+  --font-display: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}

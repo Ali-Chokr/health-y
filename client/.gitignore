@@ -12,6 +12,10 @@ dist
 dist-ssr
 *.local
 
+# React Router: production build output and generated route types
+/build
+/.react-router/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -22,3 +26,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# End-to-end check output (npm run test:e2e)
+/e2e/out/

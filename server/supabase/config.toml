@@ -1,0 +1,9 @@
+# Supabase CLI settings, used by the deploy pipeline to apply migrations/ to the production
+# project (supabase db push). The app doesn't read this file.
+
+# A local label. The production project is chosen in the pipeline (vars.SUPABASE_PROJECT_REF).
+project_id = "health-y"
+
+[db.seed]
+# seeds/ holds the fictional demo data: it must never reach the production database.
+enabled = false

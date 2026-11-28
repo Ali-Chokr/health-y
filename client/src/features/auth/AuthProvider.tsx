@@ -1,40 +1,18 @@
-import { useEffect, useState } from 'react'
-import { supabase } from '@/utils/supabase'
-import { AuthContext, type AuthContextType } from './AuthContext'
+import { useMemo, type ReactNode } from 'react'
+import { AuthContext, type AuthUser } from './AuthContext'
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [authState, setAuthState] = useState<AuthContextType>({
-    user: null,
-    session: null,
-    isLoading: true,
-    isAuthenticated: false,
-  })
+type AuthProviderProps = {
+  /** The user the server verified for this request (from the root loader). */
+  user: AuthUser | null
+  children: ReactNode
+}
 
-  useEffect(() => {
-    // Check for existing session on mount
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setAuthState({
-        user: session?.user ?? null,
-        session,
-        isLoading: false,
-        isAuthenticated: !!session,
-      })
-    })
-
-    // Subscribe to auth state changes
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthState({
-        user: session?.user ?? null,
-        session,
-        isLoading: false,
-        isAuthenticated: !!session,
-      })
-    })
-
-    return () => subscription?.unsubscribe()
-  }, [])
-
-  return <AuthContext.Provider value={authState}>{children}</AuthContext.Provider>
+/**
+ * Shares the signed-in user with the app. The server is the only source of truth:
+ * the root loader re-runs after every sign-in and sign-out (they are server actions),
+ * and the browser never handles Supabase tokens itself.
+ */
+export function AuthProvider({ user, children }: AuthProviderProps) {
+  const value = useMemo(() => ({ user, isAuthenticated: user !== null }), [user])
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
